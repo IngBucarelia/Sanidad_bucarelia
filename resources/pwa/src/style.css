@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+@source "../index.html";
+@source "./**/*.{vue,js}";
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-sidebar: #12291B;
+    --color-primary: #1F5C33;
+    --color-primary-light: #2E7D46;
+    --color-accent: #86EFAC;
+    --color-background: #EAF6EE;
+    --color-surface: #FFFFFF;
+    --color-border: #D5E8DC;
+    --color-text: #10261A;
+    --color-warning: #F59E0B;
+    --color-danger: #8B2E25;
+
+    --shadow-soft: 0 18px 40px -24px rgb(18 41 27 / 0.25);
+    --shadow-soft-sm: 0 8px 20px -14px rgb(18 41 27 / 0.20);
+}
+
+@layer base {
+    html {
+        color-scheme: light;
+    }
+
+    body {
+        background-color: var(--color-background);
+        color: var(--color-text);
+        min-height: 100dvh;
+    }
+}
+
+/* Prevent scrolling behind native modal dialogs (Modern Web Guidance) */
+dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgb(18 41 27 / 0.6);
+    backdrop-filter: blur(4px);
+}

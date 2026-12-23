@@ -41,6 +41,24 @@ class ProjectPolicy
         return $user->hasPermission('forms.manage') && $this->view($user, $project);
     }
 
+    public function viewRecords(User $user, Project $project): bool
+    {
+        if (! $user->hasPermission('records.view')) {
+            return false;
+        }
+
+        return $user->isAdmin() || $project->isVisibleTo($user);
+    }
+
+    public function exportRecords(User $user, Project $project): bool
+    {
+        if (! $user->hasPermission('records.export')) {
+            return false;
+        }
+
+        return $user->isAdmin() || $project->isVisibleTo($user);
+    }
+
     public function viewAssignedApi(User $user, Project $project): bool
     {
         return $user->is_active && ! $project->isArchived() && $project->hasMember($user);

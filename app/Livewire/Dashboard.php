@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Project;
+use App\Models\Record;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
@@ -35,6 +36,14 @@ class Dashboard extends Component
         ];
         $canViewProjects = false;
 
+        $canViewRecords = false;
+        $recordStats = [
+            'today' => 0,
+            'week' => 0,
+            'total' => 0,
+        ];
+        $recordsByProject = collect();
+
         if ($user instanceof User && $user->can('viewAny', Project::class)) {
             $canViewProjects = true;
             $projectCounts = [
@@ -45,12 +54,35 @@ class Dashboard extends Component
             ];
         }
 
+        if ($user instanceof User && $user->hasPermission('records.view')) {
+            $canViewRecords = true;
+            $visibleProjectIds = Project::visibleTo($user)->pluck('id');
+
+            $baseQuery = Record::query()->whereIn('project_id', $visibleProjectIds);
+
+            $recordStats = [
+                'today' => (clone $baseQuery)->whereDate('captured_at', now()->toDateString())->count(),
+                'week' => (clone $baseQuery)->where('captured_at', '>=', now()->startOfWeek())->count(),
+                'total' => (clone $baseQuery)->count(),
+            ];
+
+            $recordsByProject = Project::visibleTo($user)
+                ->withCount('records')
+                ->orderByDesc('records_count')
+                ->orderBy('name')
+                ->limit(10)
+                ->get(['id', 'name', 'icon', 'color']);
+        }
+
         return view('livewire.dashboard', [
             'greeting' => $greeting,
             'firstName' => $firstName !== '' ? $firstName : 'bienvenido',
             'formattedDate' => Str::ucfirst($now->translatedFormat('l, j \d\e F \d\e Y')),
             'projectCounts' => $projectCounts,
             'canViewProjects' => $canViewProjects,
+            'canViewRecords' => $canViewRecords,
+            'recordStats' => $recordStats,
+            'recordsByProject' => $recordsByProject,
         ]);
     }
 }

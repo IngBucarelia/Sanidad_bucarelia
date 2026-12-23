@@ -35,6 +35,7 @@ class User extends Authenticatable
         'phone',
         'password',
         'is_active',
+        'last_synced_at',
     ];
 
     /**
@@ -58,6 +59,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'last_synced_at' => 'datetime',
         ];
     }
 

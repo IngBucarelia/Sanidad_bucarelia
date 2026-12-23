@@ -11,6 +11,8 @@ Estas reglas aplican a todas las fases del proyecto.
 - Tailwind CSS 4
 - Alpine.js (el incluido en Livewire)
 
+> **Excepción — PWA (`/app`):** La PWA para recolectores **no usa Livewire**. Usa Vue 3, Dexie (IndexedDB) y `vite-plugin-pwa`, compilada localmente con `npm run build` como archivos estáticos (sin Node ni SSR en producción), respetando la misma paleta de colores del proyecto.
+
 ## Convenciones de desarrollo
 
 - Código, tablas, columnas, rutas y nombres de archivos/clases en inglés.

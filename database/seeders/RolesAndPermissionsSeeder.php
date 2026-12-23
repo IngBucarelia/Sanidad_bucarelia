@@ -18,6 +18,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'projects.delete' => 'Eliminar proyectos',
             'forms.manage' => 'Administrar formularios',
             'catalogs.manage' => 'Administrar listas reutilizables',
+            'records.view' => 'Ver registros de proyectos',
+            'records.export' => 'Exportar registros de proyectos',
         ];
 
         $permissionModels = [];
@@ -39,6 +41,8 @@ class RolesAndPermissionsSeeder extends Seeder
             $permissionModels['projects.create']->id,
             $permissionModels['projects.update']->id,
             $permissionModels['projects.archive']->id,
+            $permissionModels['records.view']->id,
+            $permissionModels['records.export']->id,
         ]);
     }
 }

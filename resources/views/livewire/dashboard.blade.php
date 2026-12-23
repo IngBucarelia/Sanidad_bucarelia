@@ -27,6 +27,69 @@
         </div>
     </section>
 
+    @if ($canViewRecords)
+        <section aria-labelledby="records-stats-title" class="space-y-4">
+            <div>
+                <h2 id="records-stats-title" class="text-lg font-semibold text-text">Indicadores de registros</h2>
+                <p class="mt-1 text-sm text-text/60">Actividad de captura en los proyectos visibles para tu usuario.</p>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-3">
+                <x-card padding="p-5">
+                    <p class="text-sm font-medium text-text/65">Registros de hoy</p>
+                    <p class="mt-3 text-3xl font-bold tracking-tight text-primary">{{ $recordStats['today'] }}</p>
+                    <p class="mt-2 text-xs text-text/55">Capturados en la fecha actual.</p>
+                </x-card>
+
+                <x-card padding="p-5">
+                    <p class="text-sm font-medium text-text/65">Registros de la semana</p>
+                    <p class="mt-3 text-3xl font-bold tracking-tight text-primary">{{ $recordStats['week'] }}</p>
+                    <p class="mt-2 text-xs text-text/55">Desde el inicio de esta semana.</p>
+                </x-card>
+
+                <x-card padding="p-5">
+                    <p class="text-sm font-medium text-text/65">Total de registros</p>
+                    <p class="mt-3 text-3xl font-bold tracking-tight text-text">{{ $recordStats['total'] }}</p>
+                    <p class="mt-2 text-xs text-text/55">Acumulado en proyectos visibles.</p>
+                </x-card>
+            </div>
+
+            @if ($recordsByProject->isNotEmpty())
+                @php
+                    $maxProjectRecords = max(1, (int) $recordsByProject->max('records_count'));
+                @endphp
+                <x-card padding="p-5 sm:p-6">
+                    <h3 class="text-sm font-semibold text-text">Registros por proyecto</h3>
+                    <div class="mt-4 space-y-3.5">
+                        @foreach ($recordsByProject as $item)
+                            @php
+                                $pct = round(($item->records_count / $maxProjectRecords) * 100);
+                            @endphp
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between gap-3 text-sm">
+                                    <a
+                                        href="{{ route('projects.show', ['project' => $item->id, 'tab' => 'data']) }}"
+                                        wire:navigate
+                                        class="truncate font-medium text-text transition hover:text-primary"
+                                    >
+                                        {{ $item->name }}
+                                    </a>
+                                    <span class="shrink-0 font-bold text-primary">{{ $item->records_count }}</span>
+                                </div>
+                                <div class="h-2 overflow-hidden rounded-full bg-background">
+                                    <div
+                                        class="h-full rounded-full bg-primary transition-[width]"
+                                        style="width: {{ $pct }}%"
+                                    ></div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-card>
+            @endif
+        </section>
+    @endif
+
     <section aria-labelledby="summary-title">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>

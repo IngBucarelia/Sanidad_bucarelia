@@ -15,7 +15,7 @@ use Livewire\Component;
 #[Layout('layouts.app', ['title' => 'Proyecto'])]
 class Show extends Component
 {
-    private const TABS = ['summary', 'team', 'forms'];
+    private const TABS = ['summary', 'team', 'forms', 'data'];
 
     #[Locked]
     public int $projectId = 0;
@@ -253,6 +253,11 @@ class Show extends Component
         $actor = auth()->user();
         $canManageTeam = $actor instanceof User && $actor->can('manageTeam', $project);
         $canManageForm = $actor instanceof User && $actor->can('manageForm', $project);
+        $canViewRecords = $actor instanceof User && $actor->can('viewRecords', $project);
+
+        if ($this->tab === 'data' && ! $canViewRecords) {
+            $this->tab = 'summary';
+        }
 
         $availableUsers = $canManageTeam
             ? User::query()
@@ -274,6 +279,8 @@ class Show extends Component
             'coordinatorCount' => $coordinatorCount,
             'canManageTeam' => $canManageTeam,
             'canManageForm' => $canManageForm,
+            'canViewRecords' => $canViewRecords,
+            'recordsCount' => $canViewRecords ? $project->records()->count() : 0,
             'availableUsers' => $availableUsers,
             'availableUserOptions' => $availableUserOptions,
             'versions' => $this->tab === 'forms' ? $project->versions()->with('author')->get() : collect(),

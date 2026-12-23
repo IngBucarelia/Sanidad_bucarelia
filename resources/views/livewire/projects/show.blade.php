@@ -184,6 +184,22 @@
                 >
                     Formulario
                 </button>
+                @if ($canViewRecords)
+                    <button
+                        type="button"
+                        role="tab"
+                        id="project-tab-data"
+                        aria-controls="project-panel-data"
+                        aria-selected="{{ $tab === 'data' ? 'true' : 'false' }}"
+                        wire:click="setTab('data')"
+                        class="whitespace-nowrap border-b-2 px-4 py-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $tab === 'data' ? 'border-primary text-primary' : 'border-transparent text-text/60 hover:text-text' }}"
+                    >
+                        Datos
+                        <span class="ml-1.5 rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold text-text/65">
+                            {{ $recordsCount }}
+                        </span>
+                    </button>
+                @endif
             </div>
         </div>
 
@@ -387,6 +403,17 @@
                             @endif
                         </div>
                     @endif
+                </div>
+            @elseif ($tab === 'data' && $canViewRecords)
+                <div
+                    id="project-panel-data"
+                    role="tabpanel"
+                    aria-labelledby="project-tab-data"
+                >
+                    <livewire:projects.data-tab
+                        :project="$project"
+                        :key="'project-data-tab-'.$project->id"
+                    />
                 </div>
             @else
                 <div

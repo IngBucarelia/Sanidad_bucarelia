@@ -1,4 +1,8 @@
 import './bootstrap';
+import 'leaflet/dist/leaflet.css';
+import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
+import L from 'leaflet';
+import 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
 
 window.FormFlow = { analyzeFormFlow, createFormFlow };
@@ -369,6 +373,104 @@ const registerFormFlowSimulator = (Alpine) => {
 
 document.addEventListener('alpine:init', () => registerFormFlowSimulator(window.Alpine));
 
+const registerProjectRecordsMap = (Alpine) => {
+    if (! Alpine || window.__projectRecordsMapRegistered) {
+        return;
+    }
+
+    window.__projectRecordsMapRegistered = true;
+
+    Alpine.data('projectRecordsMap', (initialPoints = []) => ({
+        map: null,
+        cluster: null,
+        pointCount: Array.isArray(initialPoints) ? initialPoints.length : 0,
+
+        init() {
+            this.$nextTick(() => {
+                if (! this.$refs.mapContainer || this.map) {
+                    return;
+                }
+
+                this.map = L.map(this.$refs.mapContainer, {
+                    scrollWheelZoom: false,
+                }).setView([4.5709, -74.2973], 6);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap contributors',
+                }).addTo(this.map);
+
+                this.cluster = L.markerClusterGroup();
+                this.map.addLayer(this.cluster);
+
+                this.updatePoints(initialPoints);
+            });
+        },
+
+        updatePoints(points) {
+            const safePoints = Array.isArray(points) ? points : [];
+            this.pointCount = safePoints.length;
+
+            if (! this.map || ! this.cluster) {
+                return;
+            }
+
+            this.cluster.clearLayers();
+            const bounds = [];
+
+            safePoints.forEach((point) => {
+                if (typeof point.lat !== 'number' || typeof point.lng !== 'number') {
+                    return;
+                }
+
+                const markerColor = point.flag === 'ok' ? '#1F5C33' : '#F59E0B';
+                const marker = L.circleMarker([point.lat, point.lng], {
+                    radius: 8,
+                    fillColor: markerColor,
+                    color: '#FFFFFF',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.92,
+                });
+
+                const safeCollector = String(point.collector || '').replace(/[&<>"']/g, (c) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+                })[c]);
+                const accLabel = point.accuracy !== null && point.accuracy !== undefined
+                    ? `±${point.accuracy} m`
+                    : 'Sin precisión';
+
+                marker.bindPopup(`
+                    <div style="font-family:system-ui,sans-serif;min-width:165px">
+                        <strong style="color:#10261A;font-size:13px">${safeCollector}</strong><br/>
+                        <span style="color:#4b5563;font-size:12px">${point.date || ''} · v${point.version ?? ''}</span><br/>
+                        <span style="color:#4b5563;font-size:12px">GPS: ${accLabel} · Fotos: ${point.photos ?? 0}</span><br/>
+                        <button
+                            type="button"
+                            onclick="window.dispatchEvent(new CustomEvent('open-record-detail-from-map', { detail: { id: ${Number(point.id)} } }))"
+                            style="margin-top:6px;background:#1F5C33;color:#fff;border:0;border-radius:9999px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer"
+                        >
+                            Ver detalle
+                        </button>
+                    </div>
+                `);
+
+                this.cluster.addLayer(marker);
+                bounds.push([point.lat, point.lng]);
+            });
+
+            if (bounds.length > 0) {
+                this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+            }
+
+            setTimeout(() => this.map?.invalidateSize(), 150);
+        },
+    }));
+};
+
+document.addEventListener('alpine:init', () => registerProjectRecordsMap(window.Alpine));
+
 if (window.Alpine) {
     registerFormFlowSimulator(window.Alpine);
+    registerProjectRecordsMap(window.Alpine);
 }

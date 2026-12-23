@@ -12,8 +12,16 @@ use App\Livewire\Projects\Form as ProjectForm;
 use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
 use App\Livewire\Users\Index as UsersIndex;
+use App\Http\Controllers\ProjectRecordExportController;
+use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/app/sw.js', [PwaController::class, 'serviceWorker'])->name('pwa.sw');
+Route::get('/app/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+Route::get('/app/{any?}', [PwaController::class, 'index'])
+    ->where('any', '.*')
+    ->name('pwa.index');
 
 Route::get('/', function () {
     return Auth::check()
@@ -45,6 +53,11 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/projects/{project}', ProjectShow::class)
         ->name('projects.show')
         ->middleware('can:viewAny,App\Models\Project');
+    Route::get('/projects/{project}/records/export/{format}', [ProjectRecordExportController::class, 'export'])
+        ->whereIn('format', ['csv', 'geojson', 'kml'])
+        ->name('projects.records.export');
+    Route::get('/projects/{project}/records/{record}/photos/{photo}', [ProjectRecordExportController::class, 'photo'])
+        ->name('projects.records.photo');
     Route::livewire('/catalogs', CatalogsIndex::class)
         ->name('catalogs.index')
         ->middleware('can:viewAny,App\Models\Catalog');

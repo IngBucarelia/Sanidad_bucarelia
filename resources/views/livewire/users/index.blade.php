@@ -168,6 +168,7 @@
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Documento</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Teléfono</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Estado</th>
+                            <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Última sincronización</th>
                             <th scope="col" class="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text/60">Acciones</th>
                         </tr>
                     </thead>
@@ -210,6 +211,14 @@
                                         <x-badge variant="accent">Activo</x-badge>
                                     @else
                                         <x-badge variant="neutral">Inactivo</x-badge>
+                                    @endif
+                                </td>
+
+                                <td class="whitespace-nowrap px-6 py-4 text-text/75">
+                                    @if ($user->last_synced_at)
+                                        <span class="font-medium text-text">{{ $user->last_synced_at->locale('es')->translatedFormat('d M Y, H:i') }}</span>
+                                    @else
+                                        <span class="text-text/45">Nunca</span>
                                     @endif
                                 </td>
 
@@ -266,6 +275,12 @@
                             <div>
                                 <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Teléfono</dt>
                                 <dd class="mt-1 break-words font-medium text-text/80">{{ $user->phone ?: '—' }}</dd>
+                            </div>
+                            <div class="col-span-2">
+                                <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Última sincronización</dt>
+                                <dd class="mt-1 font-medium text-text/80">
+                                    {{ $user->last_synced_at ? $user->last_synced_at->locale('es')->translatedFormat('d M Y, H:i') : 'Nunca' }}
+                                </dd>
                             </div>
                         </dl>
 

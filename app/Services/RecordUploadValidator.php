@@ -1,0 +1,231 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ProjectVersion;
+use Illuminate\Validation\ValidationException;
+
+class RecordUploadValidator
+{
+    /**
+     * Validate answers and photo counts against the EXACT published form version
+     * used when the collector captured the record (even if a newer version exists).
+     *
+     * @param  array<string, mixed>  $answers
+     * @param  array<int, array<string, mixed>>  $photosMeta
+     */
+    public function validateAgainstVersion(ProjectVersion $version, array $answers, array $photosMeta): void
+    {
+        $definition = is_array($version->definition) ? $version->definition : [];
+        $rawScreens = is_array($definition['screens'] ?? null) ? $definition['screens'] : [];
+
+        $screensById = [];
+        $flowGroups = [];
+
+        foreach ($rawScreens as $raw) {
+            $id = (int) ($raw['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+
+            $flowId = is_string($raw['flowId'] ?? null) && $raw['flowId'] !== '' ? $raw['flowId'] : 'main';
+            $screen = $raw;
+            $screen['id'] = $id;
+            $screen['flowId'] = $flowId;
+            $screen['order'] = (int) ($raw['order'] ?? 0);
+            $screen['type'] = (string) ($raw['type'] ?? '');
+            $screen['title'] = trim((string) ($raw['title'] ?? '')) !== '' ? trim((string) $raw['title']) : "Pantalla #{$id}";
+            $screen['is_required'] = (bool) ($raw['is_required'] ?? false);
+            $screen['options'] = is_array($raw['options'] ?? null) ? $raw['options'] : [];
+
+            $screensById[$id] = $screen;
+            $flowGroups[$flowId][] = $screen;
+        }
+
+        $flowIds = [];
+        foreach ($flowGroups as $flowId => $group) {
+            usort($group, fn (array $a, array $b): int => ($a['order'] <=> $b['order']) ?: ($a['id'] <=> $b['id']));
+            $flowIds[$flowId] = array_column($group, 'id');
+        }
+
+        // Count photos per screen_id
+        $photosPerScreen = [];
+        foreach ($photosMeta as $meta) {
+            $screenId = (int) ($meta['screen_id'] ?? 0);
+            $photosPerScreen[$screenId] = ($photosPerScreen[$screenId] ?? 0) + 1;
+        }
+
+        $errors = [];
+
+        // Validate every submitted screen value against its definition
+        foreach ($answers as $rawScreenId => $value) {
+            $screenId = (int) $rawScreenId;
+            $screen = $screensById[$screenId] ?? null;
+
+            if ($screen === null || $screen['type'] === 'start') {
+                continue;
+            }
+
+            $type = $screen['type'];
+            $title = $screen['title'];
+
+            if ($type === 'single_choice') {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                $validKeys = array_map(fn (array $opt): string => (string) ($opt['key'] ?? ''), $screen['options']);
+                if (! in_array((string) $value, $validKeys, true)) {
+                    $errors["answers.{$screenId}"] = ["La opción seleccionada en «{$title}» no es válida para la versión v{$version->number}."];
+                }
+            } elseif ($type === 'multiple_choice') {
+                if ($value === null || $value === []) {
+                    continue;
+                }
+                if (! is_array($value)) {
+                    $errors["answers.{$screenId}"] = ["La respuesta de «{$title}» debe ser una lista de opciones."];
+                    continue;
+                }
+                $validKeys = array_map(fn (array $opt): string => (string) ($opt['key'] ?? ''), $screen['options']);
+                foreach ($value as $selected) {
+                    if (! in_array((string) $selected, $validKeys, true)) {
+                        $errors["answers.{$screenId}"] = ["Una opción seleccionada en «{$title}» no es válida para la versión v{$version->number}."];
+                        break;
+                    }
+                }
+            } elseif ($type === 'number') {
+                if ($value === null || trim((string) $value) === '') {
+                    continue;
+                }
+                if (! is_numeric($value)) {
+                    $errors["answers.{$screenId}"] = ["El valor en «{$title}» debe ser un número."];
+                    continue;
+                }
+                $num = (float) $value;
+                if (isset($screen['min']) && $screen['min'] !== '' && $screen['min'] !== null && $num < (float) $screen['min']) {
+                    $errors["answers.{$screenId}"] = ["El número en «{$title}» debe ser mayor o igual a {$screen['min']}."];
+                }
+                if (isset($screen['max']) && $screen['max'] !== '' && $screen['max'] !== null && $num > (float) $screen['max']) {
+                    $errors["answers.{$screenId}"] = ["El número en «{$title}» debe ser menor o igual a {$screen['max']}."];
+                }
+            } elseif ($type === 'date') {
+                if ($value !== null && trim((string) $value) !== '' && strtotime((string) $value) === false) {
+                    $errors["answers.{$screenId}"] = ["La fecha en «{$title}» no es válida."];
+                }
+            }
+        }
+
+        // Validate photo limits for every photo screen
+        foreach ($screensById as $screenId => $screen) {
+            if ($screen['type'] !== 'photo') {
+                continue;
+            }
+            $maxPhotos = max(1, (int) ($screen['max_photos'] ?? 1));
+            $count = $photosPerScreen[$screenId] ?? 0;
+
+            if ($count > $maxPhotos) {
+                $errors["photos.{$screenId}"] = ["La pantalla «{$screen['title']}» permite máximo {$maxPhotos} foto(s)."];
+            }
+        }
+
+        // Walk the submitted flow path from startScreenId to ensure required screens on the actual path are answered
+        $branchTrigger = [];
+        foreach ($screensById as $screen) {
+            foreach ($screen['options'] as $opt) {
+                $branchFlowId = $opt['branch_flow_id'] ?? null;
+                if (is_string($branchFlowId) && ! empty($flowIds[$branchFlowId]) && ! isset($branchTrigger[$branchFlowId])) {
+                    $branchTrigger[$branchFlowId] = ['screenId' => $screen['id']];
+                }
+            }
+        }
+
+        $startId = (int) ($definition['startScreenId'] ?? 0);
+        if (! isset($screensById[$startId])) {
+            $startId = $flowIds['main'][0] ?? 0;
+        }
+
+        $cursor = $startId;
+        $visited = [];
+
+        while ($cursor > 0 && isset($screensById[$cursor]) && ! isset($visited[$cursor])) {
+            $visited[$cursor] = true;
+            $screen = $screensById[$cursor];
+            $type = $screen['type'];
+            $value = $answers[(string) $cursor] ?? $answers[$cursor] ?? null;
+
+            if ($screen['is_required'] && $type !== 'start') {
+                $isMissing = match ($type) {
+                    'single_choice' => $value === null || $value === '',
+                    'multiple_choice' => ! is_array($value) || count($value) === 0,
+                    'number', 'text', 'date' => $value === null || trim((string) $value) === '',
+                    'photo' => ($photosPerScreen[$cursor] ?? 0) < 1,
+                    default => false,
+                };
+
+                if ($isMissing && ! isset($errors["answers.{$cursor}"]) && ! isset($errors["photos.{$cursor}"])) {
+                    $errors["answers.{$cursor}"] = ["Falta responder la pantalla obligatoria «{$screen['title']}»."];
+                }
+            }
+
+            // Compute next screen matching Phase 8 navigation rules
+            $next = null;
+            if ($type === 'single_choice' && $value !== null && $value !== '') {
+                foreach ($screen['options'] as $opt) {
+                    if ((string) ($opt['key'] ?? '') === (string) $value) {
+                        $branchFlowId = $opt['branch_flow_id'] ?? null;
+                        if (is_string($branchFlowId) && ! empty($flowIds[$branchFlowId])) {
+                            $next = $flowIds[$branchFlowId][0];
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if ($next === null) {
+                $next = $this->nextAfterInFlow($flowIds, $branchTrigger, $screensById, $screen['flowId'], $screen['id'], []);
+            }
+
+            $cursor = $next ?? 0;
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * @param  array<string, list<int>>  $flowIds
+     * @param  array<string, array{screenId: int}>  $branchTrigger
+     * @param  array<int, array<string, mixed>>  $screensById
+     * @param  array<string, bool>  $guard
+     */
+    private function nextAfterInFlow(array $flowIds, array $branchTrigger, array $screensById, string $flowId, int $screenId, array $guard): ?int
+    {
+        if (isset($guard[$flowId])) {
+            return null;
+        }
+
+        $guard[$flowId] = true;
+        $ids = $flowIds[$flowId] ?? [];
+        $index = array_search($screenId, $ids, true);
+
+        if ($index !== false && isset($ids[$index + 1])) {
+            return $ids[$index + 1];
+        }
+
+        if ($flowId === 'main') {
+            return null;
+        }
+
+        $trigger = $branchTrigger[$flowId] ?? null;
+        if ($trigger === null) {
+            return null;
+        }
+
+        $parent = $screensById[$trigger['screenId']] ?? null;
+        if ($parent === null) {
+            return null;
+        }
+
+        return $this->nextAfterInFlow($flowIds, $branchTrigger, $screensById, $parent['flowId'], $parent['id'], $guard);
+    }
+}

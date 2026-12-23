@@ -139,6 +139,11 @@ class Project extends Model
         return $this->hasMany(ProjectVersion::class)->orderByDesc('number');
     }
 
+    public function records(): HasMany
+    {
+        return $this->hasMany(Record::class);
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isAdmin()) {
