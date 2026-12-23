@@ -1,7 +1,58 @@
 <?php
 
+use App\Livewire\Auth\ForgotPassword;
+use App\Livewire\Auth\Login;
+use App\Livewire\Auth\ResetPassword;
+use App\Livewire\Account\Tokens;
+use App\Livewire\Catalogs\Index as CatalogsIndex;
+use App\Livewire\Catalogs\Show as CatalogShow;
+use App\Livewire\Dashboard;
+use App\Livewire\Projects\CreateWizard;
+use App\Livewire\Projects\Form as ProjectForm;
+use App\Livewire\Projects\Index as ProjectsIndex;
+use App\Livewire\Projects\Show as ProjectShow;
+use App\Livewire\Users\Index as UsersIndex;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('welcome');
+    return Auth::check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
 });
+
+Route::middleware('guest')->group(function () {
+    Route::livewire('/login', Login::class)->name('login');
+    Route::livewire('/forgot-password', ForgotPassword::class)->name('password.request');
+    Route::livewire('/reset-password/{token}', ResetPassword::class)->name('password.reset');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::livewire('/account/tokens', Tokens::class)->name('account.tokens');
+    Route::livewire('/dashboard', Dashboard::class)->name('dashboard');
+    Route::livewire('/users', UsersIndex::class)
+        ->name('users.index')
+        ->middleware('can:viewAny,App\Models\User');
+    Route::livewire('/projects', ProjectsIndex::class)
+        ->name('projects.index')
+        ->middleware('can:viewAny,App\Models\Project');
+    Route::livewire('/projects/create', CreateWizard::class)
+        ->name('projects.create')
+        ->middleware('can:create,App\Models\Project');
+    Route::livewire('/projects/{project}/edit', ProjectForm::class)
+        ->name('projects.edit')
+        ->middleware('can:viewAny,App\Models\Project');
+    Route::livewire('/projects/{project}', ProjectShow::class)
+        ->name('projects.show')
+        ->middleware('can:viewAny,App\Models\Project');
+    Route::livewire('/catalogs', CatalogsIndex::class)
+        ->name('catalogs.index')
+        ->middleware('can:viewAny,App\Models\Catalog');
+    Route::livewire('/catalogs/{catalog}', CatalogShow::class)
+        ->name('catalogs.show')
+        ->middleware('can:viewAny,App\Models\Catalog');
+});
+
+if (app()->environment('local')) {
+    Route::view('/estilos', 'style-guide')->name('style-guide');
+}
