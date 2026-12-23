@@ -144,7 +144,7 @@
                                 wire:click="confirmImport"
                                 wire:loading.attr="disabled"
                                 wire:target="confirmImport"
-                                @disabled($validImportCount === 0)
+                                :disabled="$validImportCount === 0"
                             >
                                 <span wire:loading.remove wire:target="confirmImport">
                                     Importar {{ $validImportCount }} {{ $validImportCount === 1 ? 'elemento' : 'elementos' }}
