@@ -603,7 +603,19 @@ class CyberTrackerParser
                         ];
                     }
 
+                    $existingOptionGuids = array_fill_keys(
+                        array_map(
+                            static fn (array $option): string => (string) ($option['guid'] ?? ''),
+                            $options
+                        ),
+                        true
+                    );
+
                     foreach ($elementGuids as $elGuid) {
+                        if (isset($existingOptionGuids[$elGuid])) {
+                            continue;
+                        }
+
                         $label = $elements[$elGuid] ?? null;
                         if ($label === null) {
                             $warnings[] = [
@@ -621,26 +633,7 @@ class CyberTrackerParser
                             'target_screen_guid' => $linksMap[$elGuid] ?? null,
                             'target_screen_title' => null,
                         ];
-                    }
-
-                    // Check if Translate__Links references elements missing from Translate__Elements
-                    foreach ($linksMap as $elGuid => $targetGuid) {
-                        $exists = false;
-                        foreach ($options as $opt) {
-                            if ($opt['guid'] === $elGuid) {
-                                $exists = true;
-                                break;
-                            }
-                        }
-                        if (! $exists) {
-                            $label = $elements[$elGuid] ?? 'Elemento '.$elGuid;
-                            $options[] = [
-                                'guid' => $elGuid,
-                                'label' => $label,
-                                'target_screen_guid' => $targetGuid,
-                                'target_screen_title' => null,
-                            ];
-                        }
+                        $existingOptionGuids[$elGuid] = true;
                     }
 
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
@@ -853,11 +846,13 @@ class CyberTrackerParser
                 continue;
             }
 
-            foreach ([$this->decodeWindowsGuid($chunk), $this->normalizeGuid($chunk)] as $candidate) {
-                if ($candidate !== null && isset($elements[$candidate])) {
-                    $result[] = $candidate;
-                    break;
-                }
+            $matches = array_values(array_unique(array_filter(
+                [$this->decodeWindowsGuid($chunk), $this->normalizeGuid($chunk)],
+                fn (?string $guid): bool => $guid !== null && isset($elements[$guid])
+            )));
+
+            if (count($matches) === 1) {
+                $result[] = $matches[0];
             }
         }
 
@@ -909,7 +904,9 @@ class CyberTrackerParser
 
             if (count($resolved) === 1) {
                 [$elementGuid, $screenGuid] = $resolved[0];
-                $links[$elementGuid] = $screenGuid;
+                if (! isset($links[$elementGuid])) {
+                    $links[$elementGuid] = $screenGuid;
+                }
             }
         }
 
