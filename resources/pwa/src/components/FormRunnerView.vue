@@ -25,9 +25,13 @@ const props = defineProps({
         type: Object,
         required: true,
     },
-    user: {
+    worker: {
         type: Object,
         default: null,
+    },
+    workerAvailable: {
+        type: Boolean,
+        default: false,
     },
     imageBlobs: {
         type: Map,
@@ -43,7 +47,7 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['close', 'record-saved', 'filling-change']);
+const emit = defineEmits(['close', 'record-saved', 'filling-change', 'change-worker']);
 
 const iconSymbols = {
     leaf: '🌿',
@@ -326,9 +330,11 @@ function buildRecordPayload(status, gpsOverride = null) {
         project_uuid: props.project.uuid,
         project_name: props.project.name,
         version: Number(props.version),
-        user_id: props.user?.id ?? null,
-        user_name: props.user?.name ?? '',
-        user_email: props.user?.email ?? '',
+        user_id: null,
+        worker_document: props.worker?.document_number ?? '',
+        worker_name: props.worker?.name ?? '',
+        device_uuid: props.project?.device_uuid ?? null,
+        app_version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0',
         status,
         answers: clonePlain(answers.value),
         photos: cleanedPhotos,
@@ -525,6 +531,15 @@ function validateCurrent() {
     if (!screen || screen.type === 'start') return true;
 
     const value = answers.value[screen.id];
+
+    if (screen.type === 'worker_document') {
+        if (!props.workerAvailable || !props.worker?.document_number || !props.worker?.name) {
+            validationError.value =
+                'Esta cédula no está activa en este proyecto. Cambia el trabajador o actualiza la app.';
+            return false;
+        }
+        return true;
+    }
 
     if (screen.type === 'single_choice') {
         if (screen.is_required && (value === undefined || value === null || value === '')) {
@@ -755,6 +770,13 @@ async function handleClose() {
     emit('close');
 }
 
+async function requestWorkerChange() {
+    if (!savedPending.value) {
+        await persistDraftImmediate().catch(() => {});
+    }
+    emit('change-worker');
+}
+
 onMounted(() => {
     syncFromRunner();
     emit('filling-change', true);
@@ -802,6 +824,15 @@ onBeforeUnmount(() => {
             <span class="rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-bold text-primary shadow-soft-sm">
                 {{ project.name }} · v{{ version }}
             </span>
+
+            <button
+                v-if="!savedPending"
+                type="button"
+                class="min-h-[42px] rounded-full border-2 border-border bg-surface px-4 py-2 text-xs font-bold text-primary transition hover:bg-background"
+                @click="requestWorkerChange"
+            >
+                Cambiar trabajador
+            </button>
         </div>
 
         <!-- Live GPS status bar -->
@@ -995,9 +1026,32 @@ onBeforeUnmount(() => {
                         {{ validationError }}
                     </p>
 
+                    <div v-if="currentScreen.type === 'worker_document'" class="mt-5">
+                        <div
+                            class="rounded-2xl border-2 p-4 text-center"
+                            :class="workerAvailable ? 'border-primary/25 bg-accent/20' : 'border-danger/30 bg-danger/10'"
+                        >
+                            <p class="text-xs font-bold uppercase tracking-wide text-text/50">Cédula</p>
+                            <p class="mt-1 font-mono text-xl font-bold text-text">
+                                {{ worker?.document_number || 'Sin trabajador seleccionado' }}
+                            </p>
+                            <p class="mt-3 text-xs font-bold uppercase tracking-wide text-text/50">Trabajador</p>
+                            <p class="mt-1 text-lg font-bold" :class="workerAvailable ? 'text-primary' : 'text-danger'">
+                                {{ worker?.name || 'No encontrado en este proyecto' }}
+                            </p>
+                            <p class="mt-2 text-xs leading-relaxed text-text/60">
+                                {{
+                                    workerAvailable
+                                        ? 'Confirma que esta es tu cédula antes de continuar.'
+                                        : 'La cédula no está activa en el catálogo descargado. Cambia el trabajador o actualiza la app.'
+                                }}
+                            </p>
+                        </div>
+                    </div>
+
                     <!-- Single / multiple choice (high-contrast big touch targets) -->
                     <div
-                        v-if="currentScreen.type === 'single_choice' || currentScreen.type === 'multiple_choice'"
+                        v-else-if="currentScreen.type === 'single_choice' || currentScreen.type === 'multiple_choice'"
                         class="mt-5 grid gap-3"
                         :class="
                             currentScreen.options_display === 'icon_only'

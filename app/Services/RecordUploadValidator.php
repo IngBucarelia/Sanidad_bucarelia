@@ -62,7 +62,7 @@ class RecordUploadValidator
             $screenId = (int) $rawScreenId;
             $screen = $screensById[$screenId] ?? null;
 
-            if ($screen === null || $screen['type'] === 'start') {
+            if ($screen === null || in_array($screen['type'], ['start', 'worker_document'], true)) {
                 continue;
             }
 
@@ -178,7 +178,7 @@ class RecordUploadValidator
             $type = $screen['type'];
             $value = $answers[(string) $cursor] ?? $answers[$cursor] ?? null;
 
-            if ($screen['is_required'] && $type !== 'start') {
+            if ($screen['is_required'] && ! in_array($type, ['start', 'worker_document'], true)) {
                 $isMissing = match ($type) {
                     'single_choice' => $value === null || $value === '',
                     'multiple_choice' => ! is_array($value) || count($value) === 0,

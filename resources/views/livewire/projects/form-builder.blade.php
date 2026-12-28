@@ -14,8 +14,7 @@
         overId: null,
         dropAfter: false,
         startDrag(id, event) {
-            const startId = Number(this.$root.dataset.startScreenId);
-            if (id === startId) {
+            if (event.currentTarget.dataset.fixed === 'true') {
                 event.preventDefault();
                 return;
             }
@@ -24,8 +23,7 @@
             try { event.dataTransfer.setData('text/plain', String(id)); } catch (error) {}
         },
         dragOver(id, event) {
-            const startId = Number(this.$root.dataset.startScreenId);
-            if (this.draggingId === null || id === startId || id === this.draggingId) {
+            if (this.draggingId === null || event.currentTarget.dataset.fixed === 'true' || id === this.draggingId) {
                 this.overId = null;
                 return;
             }
@@ -62,8 +60,8 @@
             const order = items.filter((itemId) => itemId !== draggedId);
             if (order.length === 0) { return; }
             let targetIndex;
-            if (flowKey === 'main' && id === startId) {
-                targetIndex = 1;
+            if (flowKey === 'main' && event.currentTarget.dataset.fixed === 'true') {
+                targetIndex = 2;
             } else {
                 targetIndex = order.indexOf(id);
                 if (targetIndex === -1) { targetIndex = order.length; }
@@ -200,12 +198,13 @@
                     @php
                         $screen = $row['screen'];
                         $screenIsStart = $screen->isStart();
+                        $screenIsFixed = $screen->isFixed();
                         $isSelected = (int) $selectedScreenId === (int) $screen->id;
                         $flowKey = (string) ($row['flow_key'] ?? $screen->flowKey());
                         $branchLabel = $row['branch_label'] ?? null;
                         $depth = (int) ($row['depth'] ?? 0);
                         $isOutside = $branchLabel === 'Fuera del flujo';
-                        $canDrag = ! $screenIsStart && ! $isOutside && (
+                        $canDrag = ! $screenIsFixed && ! $isOutside && (
                             $flowKey === 'main'
                             || str_starts_with($flowKey, 'option:')
                             || str_starts_with($flowKey, 'item:')
@@ -221,6 +220,7 @@
                         data-screen-item
                         data-screen-id="{{ $screen->id }}"
                         data-flow-key="{{ $flowKey }}"
+                        data-fixed="{{ $screenIsFixed ? 'true' : 'false' }}"
                         wire:key="builder-screen-{{ $screen->id }}"
                         style="margin-left: {{ $indent }}px"
                         x-on:dragstart="startDrag({{ $screen->id }}, $event)"
@@ -250,10 +250,10 @@
                         <div class="flex items-start gap-2">
                             <span
                                 class="mt-1.5 inline-flex h-6 w-4 shrink-0 items-center justify-center text-text/35 {{ $canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default' }}"
-                                title="{{ $screenIsStart ? 'La pantalla de inicio siempre va primero' : ($canDrag ? 'Arrastrar para ordenar dentro de este flujo' : 'Esta pantalla no se puede mover') }}"
+                                title="{{ $screenIsFixed ? 'Esta pantalla fija siempre conserva su posición' : ($canDrag ? 'Arrastrar para ordenar dentro de este flujo' : 'Esta pantalla no se puede mover') }}"
                                 aria-hidden="true"
                             >
-                                @if ($screenIsStart)
+                                @if ($screenIsFixed)
                                     <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd" />
                                     </svg>
@@ -274,7 +274,7 @@
                                     class="flex w-full items-start gap-2 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-wait disabled:opacity-60"
                                 >
                                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg {{ $isSelected ? 'bg-primary text-white' : 'bg-background text-primary' }}" aria-hidden="true">
-                                        <x-form-icon :name="$screen->isStart() ? 'start' : $screen->type" class="h-4 w-4" />
+                                        <x-form-icon :name="$screen->type" class="h-4 w-4" />
                                     </span>
                                     <span class="min-w-0 flex-1">
                                         @if ($branchLabel !== null && $branchLabel !== '')
@@ -300,7 +300,7 @@
                                     </span>
                                 </button>
 
-                                @if (! $screenIsStart)
+                                @if (! $screenIsFixed)
                                     <div class="mt-1.5 flex items-center justify-end gap-0.5 border-t border-border/70 pt-1.5">
                                         <button
                                             type="button"

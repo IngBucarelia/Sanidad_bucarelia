@@ -15,7 +15,7 @@ use Livewire\Component;
 #[Layout('layouts.app', ['title' => 'Proyecto'])]
 class Show extends Component
 {
-    private const TABS = ['summary', 'team', 'forms', 'data'];
+    private const TABS = ['summary', 'team', 'forms', 'devices', 'workers', 'data'];
 
     #[Locked]
     public int $projectId = 0;
@@ -254,8 +254,12 @@ class Show extends Component
         $canManageTeam = $actor instanceof User && $actor->can('manageTeam', $project);
         $canManageForm = $actor instanceof User && $actor->can('manageForm', $project);
         $canViewRecords = $actor instanceof User && $actor->can('viewRecords', $project);
+        $canManageFieldAccess = $actor instanceof User && $actor->can('manageDevices', $project);
 
-        if ($this->tab === 'data' && ! $canViewRecords) {
+        if (
+            ($this->tab === 'data' && ! $canViewRecords)
+            || (in_array($this->tab, ['devices', 'workers'], true) && ! $canManageFieldAccess)
+        ) {
             $this->tab = 'summary';
         }
 
@@ -280,6 +284,7 @@ class Show extends Component
             'canManageTeam' => $canManageTeam,
             'canManageForm' => $canManageForm,
             'canViewRecords' => $canViewRecords,
+            'canManageFieldAccess' => $canManageFieldAccess,
             'recordsCount' => $canViewRecords ? $project->records()->count() : 0,
             'availableUsers' => $availableUsers,
             'availableUserOptions' => $availableUserOptions,

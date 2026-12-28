@@ -2,13 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     countPendingRecords,
+    findProjectWorker,
     getMeta,
+    listConnections,
     listDraftRecords,
     listPendingRecords,
-    removeMeta,
+    saveConnection,
     setMeta,
 } from './db';
-import { logoutFromApi } from './services/api';
 import { pwaConfig } from './services/config';
 import { useInstallPrompt } from './services/install';
 import { processUploadQueue, uploadSingleQueuedRecord } from './services/queue';
@@ -27,18 +28,20 @@ import {
     updateDeferredByForm,
 } from './services/updater';
 import AppBrandIcon from './components/AppBrandIcon.vue';
+import ActivationView from './components/ActivationView.vue';
 import FormRunnerView from './components/FormRunnerView.vue';
 import IosInstallDialog from './components/IosInstallDialog.vue';
-import LoginView from './components/LoginView.vue';
 import ProjectsView from './components/ProjectsView.vue';
 import QueueView from './components/QueueView.vue';
+import WorkerIdentityView from './components/WorkerIdentityView.vue';
 
-const { isIos, hasNativePrompt, canShowInstallButton, promptAndroidInstall } = useInstallPrompt();
+const { isIos, isInstalled, hasNativePrompt, canShowInstallButton, promptAndroidInstall } = useInstallPrompt();
 
 const booting = ref(true);
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
-const authToken = ref(null);
-const currentUser = ref(null);
+const connections = ref([]);
+const selectedWorker = ref(null);
+const showActivation = ref(false);
 const projects = ref([]);
 const pendingTotal = ref(0);
 const pendingRecords = ref([]);
@@ -67,6 +70,7 @@ const activeForm = ref(null);
 const isFillingRecord = ref(false);
 
 const iosDialogRef = ref(null);
+const initialActivationCode = new URLSearchParams(window.location.search).get('activation') || '';
 
 let toastTimer = null;
 
@@ -99,16 +103,16 @@ const formattedLastUpdate = computed(() => {
 });
 
 async function refreshLocalState() {
-    const userId = currentUser.value?.id ?? null;
+    connections.value = await listConnections();
     projects.value = await loadLocalProjects();
-    pendingTotal.value = await countPendingRecords(userId);
-    pendingRecords.value = await listPendingRecords(userId);
-    draftRecords.value = await listDraftRecords(userId);
+    pendingTotal.value = await countPendingRecords();
+    pendingRecords.value = await listPendingRecords();
+    draftRecords.value = await listDraftRecords();
     lastUpdatedAt.value = await getMeta('last_updated_at', null);
 }
 
 async function handleProcessQueue() {
-    if (!isOnline.value || !authToken.value || processingQueue.value) {
+    if (!isOnline.value || connections.value.length === 0 || processingQueue.value) {
         return;
     }
 
@@ -116,7 +120,7 @@ async function handleProcessQueue() {
     reconnectedNoticeCount.value = 0;
 
     try {
-        const result = await processUploadQueue(authToken.value, currentUser.value?.id ?? null, {
+        const result = await processUploadQueue(connections.value, {
             onProgress: (info) => {
                 queueProgress.value = info;
             },
@@ -127,11 +131,9 @@ async function handleProcessQueue() {
 
         await refreshLocalState();
 
-        if (result.authExpired) {
-            await removeMeta('auth_token');
-            authToken.value = null;
+        if (result.accessRevoked) {
             showToast(
-                'Tu sesión venció. Inicia sesión nuevamente; tu cola sigue guardada.',
+                'Un celular fue desactivado. Los registros afectados permanecen en la cola.',
                 'warning'
             );
             return;
@@ -154,14 +156,15 @@ async function handleProcessQueue() {
 }
 
 async function handleRetrySingleRecord(record) {
-    if (!isOnline.value || !authToken.value || processingQueue.value) {
+    if (!isOnline.value || connections.value.length === 0 || processingQueue.value) {
         return;
     }
 
     processingQueue.value = true;
 
     try {
-        const result = await uploadSingleQueuedRecord(authToken.value, currentUser.value?.id ?? null, record, {
+        const connection = connections.value.find((item) => item.project_uuid === record.project_uuid);
+        const result = await uploadSingleQueuedRecord(connection, record, {
             onStateChange: () => {
                 refreshLocalState();
             },
@@ -169,10 +172,8 @@ async function handleRetrySingleRecord(record) {
 
         await refreshLocalState();
 
-        if (result.authExpired) {
-            await removeMeta('auth_token');
-            authToken.value = null;
-            showToast('Tu sesión venció. Inicia sesión nuevamente; tu cola sigue guardada.', 'warning');
+        if (result.accessRevoked) {
+            showToast('Este celular fue desactivado. El registro sigue guardado en la cola.', 'warning');
             return;
         }
 
@@ -205,8 +206,8 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
         const swResult = await checkForCodeUpdate();
         let formsUpdated = 0;
 
-        if (authToken.value) {
-            const syncResult = await syncAllProjects(authToken.value, {
+        if (connections.value.length > 0) {
+            const syncResult = await syncAllProjects(connections.value, {
                 force: forceForms,
                 onProgress: ({ message }) => {
                     syncMessage.value = message;
@@ -216,6 +217,10 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
             formsUpdated = syncResult.updatedCount;
             lastUpdatedAt.value = syncResult.lastUpdatedAt;
             await refreshLocalState();
+            if (manual && syncResult.errors.length > 0) {
+                showToast(syncResult.errors[0].message, syncResult.errors[0].status === 403 ? 'warning' : 'danger');
+                return;
+            }
         } else {
             const now = new Date().toISOString();
             await setMeta('last_updated_at', now);
@@ -243,10 +248,8 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
             showToast(msg, 'success');
         }
     } catch (error) {
-        if (error?.status === 401) {
-            showToast('Tu sesión venció. Inicia sesión nuevamente.', 'warning');
-            await removeMeta('auth_token');
-            authToken.value = null;
+        if (error?.status === 401 || error?.status === 403) {
+            showToast('Un acceso de dispositivo fue revocado. La cola local se conserva.', 'warning');
         } else if (manual) {
             showToast(error?.message || 'No se pudo completar la actualización.', 'danger');
         }
@@ -256,42 +259,37 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
     }
 }
 
-async function handleAuthenticated({ token, user }) {
-    authToken.value = token;
-    currentUser.value = user;
-
-    await setMeta('auth_token', token);
-    await setMeta('user', user);
-
+async function handleActivated(connection) {
+    await saveConnection(connection);
+    if (initialActivationCode) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('activation');
+        window.history.replaceState({}, '', url);
+    }
     await refreshLocalState();
+    showActivation.value = false;
+    selectedWorker.value = null;
     storageInfo.value = await requestPersistentStorage();
     await runFullUpdate({ manual: false, forceForms: false });
-    showToast('Sesión iniciada. Proyectos guardados en el dispositivo.', 'success');
+    showToast('Celular conectado al proyecto y proyecto guardado localmente.', 'success');
 }
 
-async function handleLogout() {
-    if (pendingTotal.value > 0) {
-        const proceed = window.confirm(
-            `Tienes ${pendingTotal.value} registro(s) pendiente(s) guardado(s) en el dispositivo. No se borrarán al cerrar sesión. ¿Deseas salir?`
-        );
-        if (!proceed) {
-            return;
-        }
-    }
+function handleWorkerConfirmed(worker) {
+    selectedWorker.value = worker;
+    showActivation.value = false;
+}
 
-    if (isOnline.value && authToken.value) {
-        try {
-            await logoutFromApi(authToken.value);
-        } catch {
-            // Continue clearing local token even if server revoke fails
-        }
-    }
-
-    await removeMeta('auth_token');
-    authToken.value = null;
+function requestWorkerChange() {
     activeForm.value = null;
     isFillingRecord.value = false;
-    showToast('Sesión cerrada correctamente.', 'info');
+    selectedWorker.value = null;
+    refreshLocalState();
+}
+
+function showConnectProject() {
+    activeForm.value = null;
+    isFillingRecord.value = false;
+    showActivation.value = true;
 }
 
 async function handleOpenProject(project) {
@@ -306,12 +304,16 @@ async function handleOpenProject(project) {
         return;
     }
 
+    const projectWorker = await findProjectWorker(project.uuid, selectedWorker.value?.document_number || '');
+
     activeForm.value = {
         project,
         version: versionData.version,
         definition: versionData.definition,
         imageBlobs: versionData.imageBlobs,
         initialDraft: null,
+        worker: projectWorker || selectedWorker.value,
+        workerAvailable: Boolean(projectWorker),
     };
 }
 
@@ -330,12 +332,27 @@ async function handleResumeDraft(draft) {
         return;
     }
 
+    if (
+        draft.worker_document
+        && selectedWorker.value?.document_number
+        && String(draft.worker_document) !== String(selectedWorker.value.document_number)
+    ) {
+        showToast('Cambia al trabajador de este borrador antes de continuar.', 'warning');
+        return;
+    }
+
+    const projectWorker = selectedWorker.value
+        ? await findProjectWorker(project.uuid, selectedWorker.value.document_number)
+        : null;
+
     activeForm.value = {
         project,
         version: versionData.version,
         definition: versionData.definition,
         imageBlobs: versionData.imageBlobs,
         initialDraft: draft,
+        worker: projectWorker || selectedWorker.value,
+        workerAvailable: Boolean(projectWorker),
     };
 }
 
@@ -385,7 +402,7 @@ function handleApplyUpdateClick() {
 function onOnline() {
     isOnline.value = true;
     refreshLocalState().then(() => {
-        if (pendingTotal.value > 0 && authToken.value) {
+        if (pendingTotal.value > 0 && connections.value.length > 0) {
             reconnectedNoticeCount.value = pendingTotal.value;
         }
     });
@@ -405,10 +422,10 @@ onMounted(async () => {
     // 1. Register Service Worker with /app/ scope
     await registerPwaServiceWorker();
 
-    // 2. Restore saved session and local data (works completely offline even days later)
-    authToken.value = await getMeta('auth_token', null);
-    currentUser.value = await getMeta('user', null);
+    // 2. Restore device connections and local data without touching pending records
+    connections.value = await listConnections();
     await refreshLocalState();
+    showActivation.value = Boolean(initialActivationCode) || connections.value.length === 0;
 
     // 3. Request persistent storage so IndexedDB is protected
     storageInfo.value = await requestPersistentStorage();
@@ -520,9 +537,9 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <!-- Top navigation tabs when logged in and not inside a form -->
+        <!-- Top navigation tabs when a worker is active -->
         <nav
-            v-if="!booting && authToken && !activeForm"
+            v-if="!booting && connections.length > 0 && selectedWorker && !activeForm && !showActivation"
             aria-label="Navegación principal"
             class="border-b border-border bg-surface"
         >
@@ -617,11 +634,25 @@ onBeforeUnmount(() => {
                 <p class="text-sm font-medium text-text/60">Cargando aplicación...</p>
             </div>
 
-            <LoginView
-                v-else-if="!authToken"
+            <ActivationView
+                v-else-if="showActivation || connections.length === 0"
                 :app-name="pwaConfig.appName"
                 :is-online="isOnline"
-                @authenticated="handleAuthenticated"
+                :is-ios="isIos"
+                :is-installed="isInstalled"
+                :initial-code="initialActivationCode"
+                :can-cancel="connections.length > 0"
+                @activated="handleActivated"
+                @install="handleInstallClick"
+                @cancel="showActivation = false"
+            />
+
+            <WorkerIdentityView
+                v-else-if="!selectedWorker"
+                :app-name="pwaConfig.appName"
+                :is-online="isOnline"
+                @confirmed="handleWorkerConfirmed"
+                @sync="runFullUpdate({ manual: true, forceForms: true })"
             />
 
             <FormRunnerView
@@ -629,13 +660,15 @@ onBeforeUnmount(() => {
                 :project="activeForm.project"
                 :version="activeForm.version"
                 :definition="activeForm.definition"
-                :user="currentUser"
+                :worker="activeForm.worker"
+                :worker-available="activeForm.workerAvailable"
                 :image-blobs="activeForm.imageBlobs"
                 :initial-draft="activeForm.initialDraft"
                 :update-deferred="updateDeferredByForm"
                 @close="handleCloseForm"
                 @record-saved="refreshLocalState"
                 @filling-change="handleFillingChange"
+                @change-worker="requestWorkerChange"
             />
 
             <QueueView
@@ -652,7 +685,7 @@ onBeforeUnmount(() => {
 
             <ProjectsView
                 v-else
-                :user="currentUser"
+                :worker="selectedWorker"
                 :projects="projects"
                 :drafts="draftRecords"
                 :syncing="syncing"
@@ -665,7 +698,8 @@ onBeforeUnmount(() => {
                 @open-pending="showQueueView = true"
                 @draft-deleted="refreshLocalState"
                 @sync="runFullUpdate({ manual: true, forceForms: false })"
-                @logout="handleLogout"
+                @connect-project="showConnectProject"
+                @change-worker="requestWorkerChange"
             />
         </main>
 

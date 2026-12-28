@@ -4,8 +4,37 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
+import QRCode from 'qrcode';
 
 window.FormFlow = { analyzeFormFlow, createFormFlow };
+
+const registerProjectActivationQr = (Alpine) => {
+    if (!Alpine || window.__projectActivationQrRegistered) {
+        return;
+    }
+
+    window.__projectActivationQrRegistered = true;
+
+    Alpine.data('projectActivationQr', (url) => ({
+        error: '',
+
+        async init() {
+            try {
+                await this.$nextTick();
+                await QRCode.toCanvas(this.$refs.canvas, url, {
+                    width: 260,
+                    margin: 2,
+                    color: {
+                        dark: '#10261A',
+                        light: '#FFFFFF',
+                    },
+                });
+            } catch {
+                this.error = 'No se pudo generar el QR. Usa el código escrito.';
+            }
+        },
+    }));
+};
 
 const cloneAnswers = (answers) => {
     try {
@@ -479,6 +508,7 @@ const registerFormFlowSimulator = (Alpine) => {
 };
 
 document.addEventListener('alpine:init', () => registerFormFlowSimulator(window.Alpine));
+document.addEventListener('alpine:init', () => registerProjectActivationQr(window.Alpine));
 
 const registerProjectRecordsMap = (Alpine) => {
     if (! Alpine || window.__projectRecordsMapRegistered) {
@@ -579,5 +609,6 @@ document.addEventListener('alpine:init', () => registerProjectRecordsMap(window.
 
 if (window.Alpine) {
     registerFormFlowSimulator(window.Alpine);
+    registerProjectActivationQr(window.Alpine);
     registerProjectRecordsMap(window.Alpine);
 }

@@ -14,6 +14,11 @@ class Record extends Model
         'project_version_id',
         'version_number',
         'user_id',
+        'project_device_id',
+        'worker_document',
+        'worker_name',
+        'app_version',
+        'needs_review',
         'answers',
         'gps_latitude',
         'gps_longitude',
@@ -29,6 +34,7 @@ class Record extends Model
         return [
             'answers' => 'array',
             'version_number' => 'integer',
+            'needs_review' => 'boolean',
             'gps_latitude' => 'float',
             'gps_longitude' => 'float',
             'gps_accuracy' => 'integer',
@@ -56,5 +62,10 @@ class Record extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(RecordPhoto::class);
+    }
+
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(ProjectDevice::class, 'project_device_id');
     }
 }

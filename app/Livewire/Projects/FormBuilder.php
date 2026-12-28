@@ -484,7 +484,7 @@ class FormBuilder extends Component
 
         $original = $form->screens()->with('options')->whereKey($screenId)->first();
 
-        if ($original === null || $original->isStart()) {
+        if ($original === null || $original->isFixed()) {
             return;
         }
 
@@ -537,7 +537,7 @@ class FormBuilder extends Component
         $form = $this->loadFormFor($project);
         $screen = $form->screens()->with('options')->whereKey($screenId)->first();
 
-        if ($screen === null || $screen->isStart()) {
+        if ($screen === null || $screen->isFixed()) {
             return;
         }
 
@@ -568,7 +568,7 @@ class FormBuilder extends Component
         $form = $this->loadFormFor($project);
         $screen = $form->screens()->whereKey($screenId)->first();
 
-        if ($screen === null || $screen->isStart()) {
+        if ($screen === null || $screen->isFixed()) {
             return;
         }
 
@@ -585,7 +585,7 @@ class FormBuilder extends Component
         }
 
         $targetIndex = $index + $direction;
-        $minimumIndex = $flowKey === 'main' ? 1 : 0;
+        $minimumIndex = $flowKey === 'main' ? 2 : 0;
 
         if ($targetIndex < $minimumIndex || $targetIndex >= count($ids)) {
             return;
@@ -635,9 +635,13 @@ class FormBuilder extends Component
 
         if ($flowKey === 'main') {
             $startId = (int) ($screens->firstWhere('type', FormScreen::TYPE_START)?->id ?? 0);
+            $workerId = (int) ($screens->firstWhere('type', FormScreen::TYPE_WORKER_DOCUMENT)?->id ?? 0);
 
             if ($startId !== 0 && in_array($startId, $validIds, true)) {
                 $finalIds[] = $startId;
+            }
+            if ($workerId !== 0 && in_array($workerId, $validIds, true)) {
+                $finalIds[] = $workerId;
             }
         }
 
@@ -790,6 +794,7 @@ class FormBuilder extends Component
         $startScreenId = (int) ($startScreen?->id ?? 0);
         $isChoice = $selectedScreen instanceof FormScreen && $selectedScreen->isChoice();
         $isStartScreen = $selectedScreen instanceof FormScreen && $selectedScreen->isStart();
+        $isFixedScreen = $selectedScreen instanceof FormScreen && $selectedScreen->isFixed();
         $isSingleChoice = $selectedScreen instanceof FormScreen && $selectedScreen->isSingleChoice();
         $catalogId = $isChoice && trim($this->catalogId) !== '' ? (int) $this->catalogId : null;
         $catalogs = collect();
@@ -872,8 +877,8 @@ class FormBuilder extends Component
             'type' => $selectedScreen?->type ?? FormScreen::TYPE_START,
             'title' => trim($this->title) !== '' ? trim($this->title) : 'Título de la pantalla',
             'help' => trim($this->helpText),
-            'is_required' => $isStartScreen ? false : $this->isRequired,
-            'is_return_point' => $isStartScreen ? false : $this->isReturnPoint,
+            'is_required' => $isStartScreen ? false : ($isFixedScreen ? true : $this->isRequired),
+            'is_return_point' => $isFixedScreen ? false : $this->isReturnPoint,
             'display' => $previewDisplay,
             'options' => $previewOptions,
             'min' => trim($this->minValue),
@@ -911,6 +916,7 @@ class FormBuilder extends Component
             'selectedCatalog' => $selectedCatalog,
             'preview' => $preview,
             'isStart' => $isStartScreen,
+            'isFixed' => $isFixedScreen,
             'isNumber' => $selectedScreen?->type === FormScreen::TYPE_NUMBER,
             'isPhoto' => $selectedScreen?->type === FormScreen::TYPE_PHOTO,
             'isChoice' => $isChoice,
@@ -952,6 +958,7 @@ class FormBuilder extends Component
 
         $usesManualOptions = $isChoice && $catalogId === null;
         $isStartScreen = $screen->isStart();
+        $isFixedScreen = $screen->isFixed();
         $minValue = $isNumber && trim($this->minValue) !== '' ? trim($this->minValue) : null;
         $maxValue = $isNumber && trim($this->maxValue) !== '' ? trim($this->maxValue) : null;
         $maxPhotos = $isPhoto ? trim($this->maxPhotos) : null;
@@ -975,8 +982,8 @@ class FormBuilder extends Component
         $payload = [
             'title' => trim($this->title),
             'helpText' => trim($this->helpText) === '' ? null : trim($this->helpText),
-            'isRequired' => $isStartScreen ? false : $this->isRequired,
-            'isReturnPoint' => $isStartScreen ? false : $this->isReturnPoint,
+            'isRequired' => $isStartScreen ? false : ($isFixedScreen ? true : $this->isRequired),
+            'isReturnPoint' => $isFixedScreen ? false : $this->isReturnPoint,
             'optionsDisplay' => $optionsDisplay,
             'catalogId' => $isChoice ? $catalogId : null,
             'minValue' => $minValue,
@@ -1215,7 +1222,7 @@ class FormBuilder extends Component
         $this->title = (string) $screen->title;
         $this->helpText = (string) ($screen->help_text ?? '');
         $this->isRequired = ! $screen->isStart() && (bool) $screen->is_required;
-        $this->isReturnPoint = ! $screen->isStart() && (bool) $screen->is_return_point;
+        $this->isReturnPoint = ! $screen->isFixed() && (bool) $screen->is_return_point;
         $this->optionsDisplay = array_key_exists((string) $screen->options_display, FormScreen::DISPLAY_OPTIONS)
             ? (string) $screen->options_display
             : FormScreen::DISPLAY_TEXT_ONLY;

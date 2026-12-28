@@ -1,0 +1,275 @@
+<script setup>
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import QrScanner from 'qr-scanner';
+import { getMeta, setMeta } from '../db';
+import { activateDevice, ApiError, detectDeviceName } from '../services/api';
+import AppBrandIcon from './AppBrandIcon.vue';
+
+const props = defineProps({
+    appName: {
+        type: String,
+        default: 'Sanidad Bucarelia',
+    },
+    isOnline: {
+        type: Boolean,
+        default: true,
+    },
+    isIos: {
+        type: Boolean,
+        default: false,
+    },
+    isInstalled: {
+        type: Boolean,
+        default: false,
+    },
+    initialCode: {
+        type: String,
+        default: '',
+    },
+    canCancel: {
+        type: Boolean,
+        default: false,
+    },
+});
+
+const emit = defineEmits(['activated', 'install', 'cancel']);
+
+const code = ref(String(props.initialCode || '').toUpperCase());
+const loading = ref(false);
+const scanning = ref(false);
+const errorMessage = ref('');
+const fieldErrors = ref({});
+const videoRef = ref(null);
+let scanner = null;
+
+function normalizeCode(value) {
+    return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+}
+
+function codeFromQr(raw) {
+    const value = String(raw || '').trim();
+
+    try {
+        const url = new URL(value, window.location.origin);
+        return normalizeCode(url.searchParams.get('activation') || value);
+    } catch {
+        return normalizeCode(value);
+    }
+}
+
+async function ensureInstallationId() {
+    let installationId = await getMeta('device_installation_id', null);
+
+    if (!installationId) {
+        installationId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `install-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        await setMeta('device_installation_id', installationId);
+    }
+
+    return installationId;
+}
+
+async function submit() {
+    errorMessage.value = '';
+    fieldErrors.value = {};
+    code.value = normalizeCode(code.value);
+
+    if (props.isIos && !props.isInstalled) {
+        errorMessage.value = 'En iPhone, instala primero la app y activa el celular desde la app instalada.';
+        return;
+    }
+
+    if (!props.isOnline) {
+        errorMessage.value = 'Necesitas conexión a internet para activar el celular.';
+        return;
+    }
+
+    if (code.value.length < 6) {
+        errorMessage.value = 'Escribe el código completo que aparece en el panel.';
+        return;
+    }
+
+    loading.value = true;
+
+    try {
+        const installationId = await ensureInstallationId();
+        const payload = await activateDevice({
+            code: code.value,
+            installationId,
+            deviceName: detectDeviceName(),
+        });
+
+        emit('activated', {
+            project_uuid: payload?.project?.uuid,
+            project_name: payload?.project?.name,
+            token: payload?.token,
+            device_uuid: payload?.device?.uuid,
+            device_name: payload?.device?.name,
+            activated_at: payload?.device?.activated_at,
+        });
+    } catch (error) {
+        errorMessage.value =
+            error instanceof ApiError
+                ? error.message
+                : 'No se pudo activar el celular. Intenta nuevamente.';
+        fieldErrors.value = error?.errors || {};
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function startScanner() {
+    errorMessage.value = '';
+
+    if (props.isIos && !props.isInstalled) {
+        emit('install');
+        return;
+    }
+
+    try {
+        if (!scanner) {
+            scanner = new QrScanner(
+                videoRef.value,
+                (result) => {
+                    code.value = codeFromQr(result?.data || result);
+                    stopScanner();
+                    if (code.value) {
+                        submit();
+                    }
+                },
+                {
+                    preferredCamera: 'environment',
+                    highlightScanRegion: true,
+                    highlightCodeOutline: true,
+                }
+            );
+        }
+
+        scanning.value = true;
+        await nextTick();
+        await scanner.start();
+    } catch {
+        scanning.value = false;
+        errorMessage.value = 'No se pudo abrir la cámara. Puedes escribir el código manualmente.';
+    }
+}
+
+function stopScanner() {
+    scanner?.stop();
+    scanning.value = false;
+}
+
+onMounted(() => {
+    if (props.initialCode) {
+        code.value = normalizeCode(props.initialCode);
+    }
+});
+
+onBeforeUnmount(() => {
+    scanner?.destroy();
+});
+</script>
+
+<template>
+    <div class="mx-auto flex w-full max-w-md flex-col justify-center">
+        <div class="overflow-hidden rounded-3xl border-2 border-border bg-surface shadow-soft">
+            <div class="bg-linear-to-br from-sidebar via-primary to-primary-light px-6 py-7 text-white">
+                <AppBrandIcon :app-name="appName" dark />
+                <h1 class="mt-5 text-2xl font-bold tracking-tight">Conectar celular</h1>
+                <p class="mt-1.5 text-sm text-white/75">
+                    Escanea el QR o escribe el código que aparece en el proyecto.
+                </p>
+            </div>
+
+            <div class="space-y-4 p-6">
+                <button
+                    v-if="canCancel"
+                    type="button"
+                    class="text-xs font-bold text-primary underline"
+                    @click="emit('cancel')"
+                >
+                    Volver a los proyectos
+                </button>
+                <div
+                    v-if="isIos && !isInstalled"
+                    role="status"
+                    class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text"
+                >
+                    En iPhone o iPad instala primero la app y entra desde el icono de la pantalla de inicio.
+                    <button type="button" class="mt-2 font-bold text-primary underline" @click="emit('install')">
+                        Ver cómo instalar
+                    </button>
+                </div>
+
+                <div v-show="scanning" class="overflow-hidden rounded-2xl bg-black">
+                    <video ref="videoRef" class="aspect-square w-full object-cover" playsinline muted />
+                    <button
+                        type="button"
+                        class="w-full bg-surface px-4 py-3 text-sm font-bold text-primary"
+                        @click="stopScanner"
+                    >
+                        Cancelar escaneo
+                    </button>
+                </div>
+
+                <button
+                    v-if="!scanning"
+                    type="button"
+                    class="min-h-[52px] w-full rounded-2xl border-2 border-primary bg-primary/5 px-4 py-3 text-sm font-bold text-primary transition hover:bg-primary/10 disabled:opacity-50"
+                    :disabled="!isOnline || loading"
+                    @click="startScanner"
+                >
+                    Escanear QR
+                </button>
+
+                <div class="relative flex items-center gap-3 py-1 text-xs font-semibold text-text/40">
+                    <span class="h-px flex-1 bg-border" />
+                    o escribe el código
+                    <span class="h-px flex-1 bg-border" />
+                </div>
+
+                <div
+                    v-if="errorMessage"
+                    role="alert"
+                    class="rounded-2xl border border-danger/25 bg-danger/10 px-4 py-3 text-sm font-medium text-danger"
+                >
+                    {{ errorMessage }}
+                </div>
+
+                <form class="space-y-4" @submit.prevent="submit">
+                    <div>
+                        <label for="activation-code" class="mb-1.5 block text-sm font-semibold text-text">
+                            Código de activación
+                        </label>
+                        <input
+                            id="activation-code"
+                            :value="code"
+                            type="text"
+                            inputmode="text"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            spellcheck="false"
+                            maxlength="12"
+                            required
+                            class="w-full rounded-2xl border border-border bg-background/40 px-4 py-3 text-center font-mono text-lg font-bold uppercase tracking-[0.18em] text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            @input="code = normalizeCode($event.target.value)"
+                        />
+                        <p v-if="fieldErrors.code?.[0]" class="mt-1.5 text-xs font-medium text-danger">
+                            {{ fieldErrors.code[0] }}
+                        </p>
+                    </div>
+
+                    <button
+                        type="submit"
+                        :disabled="loading || !isOnline"
+                        class="min-h-[52px] w-full rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-white shadow-soft-sm transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {{ loading ? 'Activando...' : 'Activar este proyecto' }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</template>

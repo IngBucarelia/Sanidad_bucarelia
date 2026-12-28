@@ -14,13 +14,13 @@ class ProjectRecordQueryService
     /**
      * Build a filtered Eloquent query for a project's records.
      *
-     * @param  array{date_from?: string, date_to?: string, collector_id?: string|int|null, choice_screen_id?: string|int|null, choice_option_key?: string|null}  $filters
+     * @param  array{date_from?: string, date_to?: string, collector_id?: string|int|null, worker_document?: string|null, device_id?: string|int|null, choice_screen_id?: string|int|null, choice_option_key?: string|null}  $filters
      */
     public function buildQuery(Project $project, array $filters = []): Builder
     {
         $query = Record::query()
             ->where('project_id', $project->id)
-            ->with(['user', 'projectVersion'])
+            ->with(['user', 'device', 'projectVersion'])
             ->withCount('photos');
 
         $dateFrom = trim((string) ($filters['date_from'] ?? ''));
@@ -46,6 +46,16 @@ class ProjectRecordQueryService
         $collectorId = $filters['collector_id'] ?? null;
         if ($collectorId !== null && $collectorId !== '' && is_numeric($collectorId)) {
             $query->where('user_id', (int) $collectorId);
+        }
+
+        $workerDocument = trim((string) ($filters['worker_document'] ?? ''));
+        if ($workerDocument !== '') {
+            $query->where('worker_document', $workerDocument);
+        }
+
+        $deviceId = $filters['device_id'] ?? null;
+        if ($deviceId !== null && $deviceId !== '' && is_numeric($deviceId)) {
+            $query->where('project_device_id', (int) $deviceId);
         }
 
         $choiceScreenId = trim((string) ($filters['choice_screen_id'] ?? ''));
@@ -172,7 +182,7 @@ class ProjectRecordQueryService
             $screenId = (string) $rawScreenId;
             $screen = $screensMap[$screenId] ?? null;
 
-            if ($screen !== null && in_array($screen['type'], ['start', 'photo'], true)) {
+            if ($screen !== null && in_array($screen['type'], ['start', 'worker_document', 'photo'], true)) {
                 continue;
             }
 

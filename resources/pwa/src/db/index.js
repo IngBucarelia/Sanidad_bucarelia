@@ -62,6 +62,33 @@ db.version(3)
             });
     });
 
+// Version 4 (Phase 15 - project device connections and workers):
+// additive stores/indexes only; existing draft and pending records are never deleted.
+db.version(4)
+    .stores({
+        meta: 'key',
+        projects: 'uuid, name, synced_at',
+        versions: '[project_uuid+version], project_uuid, version',
+        images: 'id, project_uuid, version',
+        connections: 'project_uuid, device_uuid, updated_at',
+        workers: '[project_uuid+document_number], project_uuid, document_number, name',
+        records: 'id, project_uuid, version, user_id, worker_document, device_uuid, status, upload_status, captured_at, updated_at',
+    })
+    .upgrade(async (tx) => {
+        await tx
+    .table('records')
+    .toCollection()
+    .modify((record) => {
+        if (record.worker_document === undefined) record.worker_document = null;
+        if (record.worker_name === undefined) record.worker_name = null;
+        if (record.device_uuid === undefined) record.device_uuid = null;
+        if (record.app_version === undefined) record.app_version = null;
+        if (record.needs_review === undefined) record.needs_review = false;
+    });
+
+        await tx.table('meta').bulkDelete(['auth_token', 'user']);
+    });
+
 /**
  * Helper for safe meta storage.
  */
@@ -96,11 +123,7 @@ export function buildImageKey(projectUuid, version, imageId) {
 export async function countPendingRecords(userId = null) {
     const rows = await db.records.where('status').equals('pending').toArray();
 
-    if (userId === null || userId === undefined) {
-        return rows.length;
-    }
-
-    return rows.filter((r) => r.user_id === null || r.user_id === undefined || Number(r.user_id) === Number(userId)).length;
+    return rows.length;
 }
 
 /**
@@ -109,11 +132,7 @@ export async function countPendingRecords(userId = null) {
 export async function countDraftRecords(userId = null) {
     const rows = await db.records.where('status').equals('draft').toArray();
 
-    if (userId === null || userId === undefined) {
-        return rows.length;
-    }
-
-    return rows.filter((r) => r.user_id === null || r.user_id === undefined || Number(r.user_id) === Number(userId)).length;
+    return rows.length;
 }
 
 /**
@@ -121,12 +140,7 @@ export async function countDraftRecords(userId = null) {
  */
 export async function listPendingRecords(userId = null) {
     const rows = await db.records.where('status').equals('pending').toArray();
-    const filtered =
-        userId === null || userId === undefined
-            ? rows
-            : rows.filter((r) => r.user_id === null || r.user_id === undefined || Number(r.user_id) === Number(userId));
-
-    return filtered.sort((a, b) =>
+    return rows.sort((a, b) =>
         String(a.captured_at || a.updated_at || '').localeCompare(String(b.captured_at || b.updated_at || ''))
     );
 }
@@ -153,12 +167,7 @@ export async function updateRecordUploadState(id, { upload_status, upload_error 
  */
 export async function listDraftRecords(userId = null) {
     const rows = await db.records.where('status').equals('draft').toArray();
-    const filtered =
-        userId === null || userId === undefined
-            ? rows
-            : rows.filter((r) => r.user_id === null || r.user_id === undefined || Number(r.user_id) === Number(userId));
-
-    return filtered.sort((a, b) =>
+    return rows.sort((a, b) =>
         String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
     );
 }
@@ -202,4 +211,32 @@ export async function getProtectedVersionKeys() {
     return new Set(
         protectedRecords.map((record) => `${record.project_uuid}:${record.version}`)
     );
+}
+
+export async function listConnections() {
+    return db.connections.orderBy('updated_at').reverse().toArray();
+}
+
+export async function saveConnection(connection) {
+    await db.connections.put({
+        project_uuid: connection.project_uuid,
+        project_name: connection.project_name || 'Proyecto',
+        token: connection.token,
+        device_uuid: connection.device_uuid,
+        device_name: connection.device_name || 'Celular',
+        activated_at: connection.activated_at || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+    });
+}
+
+export async function getConnection(projectUuid) {
+    return db.connections.get(projectUuid);
+}
+
+export async function findWorker(documentNumber) {
+    return db.workers.where('document_number').equals(String(documentNumber)).first();
+}
+
+export async function findProjectWorker(projectUuid, documentNumber) {
+    return db.workers.get([projectUuid, String(documentNumber)]);
 }

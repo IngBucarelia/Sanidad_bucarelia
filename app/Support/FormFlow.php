@@ -140,9 +140,9 @@ class FormFlow
             }
 
             if ($position['flow_key'] === 'main') {
-                $row['can_move_up'] = $rowScreen->isStart()
+                $row['can_move_up'] = $rowScreen->isFixed()
                     ? false
-                    : $position['index'] > 1;
+                    : $position['index'] > 2;
             } else {
                 $row['can_move_up'] = $position['index'] > 0;
             }
@@ -331,6 +331,7 @@ class FormFlow
                 'type' => (string) $screen->type,
                 'type_label' => $screen->typeLabel(),
                 'is_start' => $screen->isStart(),
+                'is_fixed' => $screen->isFixed(),
                 'is_return_point' => $screen->isReturnPoint(),
                 'has_issue' => false,
                 'flow_key' => $screen->flowKey(),

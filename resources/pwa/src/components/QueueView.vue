@@ -349,6 +349,13 @@ onBeforeUnmount(() => {
                         <p class="mt-1.5 text-xs font-medium text-text/70">
                             Fecha: <strong class="text-text">{{ formatDateTime(record.captured_at || record.updated_at) }}</strong>
                         </p>
+                        <p v-if="record.worker_document" class="mt-0.5 text-xs font-medium text-text/70">
+                            Trabajador: <strong class="text-text">{{ record.worker_name }}</strong>
+                            · {{ record.worker_document }}
+                        </p>
+                        <p v-else class="mt-0.5 text-xs font-semibold text-warning">
+                            Registro anterior, conservado para revisión manual
+                        </p>
                         <p class="mt-0.5 text-xs text-text/55">
                             {{ countAnswers(record) }} respuesta(s) · {{ countPhotos(record) }} foto(s) · {{ formatGpsBadgeLabel(record.gps) }}
                         </p>
@@ -429,6 +436,17 @@ onBeforeUnmount(() => {
                     <div class="flex justify-between gap-2">
                         <dt class="font-semibold text-text/60">Estado:</dt>
                         <dd class="font-bold text-text">{{ statusLabel(selectedRecord) }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <dt class="font-semibold text-text/60">Trabajador:</dt>
+                        <dd class="text-right font-bold text-text">
+                            {{ selectedRecord.worker_name || 'Registro anterior' }}
+                            <span v-if="selectedRecord.worker_document"> · {{ selectedRecord.worker_document }}</span>
+                        </dd>
+                    </div>
+                    <div v-if="selectedRecord.device_uuid" class="flex justify-between gap-2">
+                        <dt class="font-semibold text-text/60">Dispositivo:</dt>
+                        <dd class="font-mono font-bold text-text">{{ selectedRecord.device_uuid.slice(0, 8) }}…</dd>
                     </div>
                     <div class="flex justify-between gap-2">
                         <dt class="font-semibold text-text/60">GPS:</dt>

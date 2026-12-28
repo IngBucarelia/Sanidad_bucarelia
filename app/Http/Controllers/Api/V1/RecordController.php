@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\ProjectDevice;
+use App\Models\ProjectWorker;
 use App\Models\Record;
 use App\Models\RecordPhoto;
 use App\Services\RecordUploadValidator;
@@ -21,6 +23,8 @@ class RecordController extends Controller
     public function store(Request $request, RecordUploadValidator $validator): JsonResponse
     {
         $user = $request->user();
+        $device = $request->attributes->get('projectDevice');
+        $device = $device instanceof ProjectDevice ? $device : null;
 
         $base = $request->validate([
             'uuid' => ['required', 'uuid'],
@@ -30,6 +34,9 @@ class RecordController extends Controller
             'gps' => ['nullable', 'string'],
             'captured_at' => ['nullable', 'date'],
             'photos_meta' => ['nullable', 'string'],
+            'worker_document' => [$device !== null ? 'required' : 'nullable', 'string', 'max:50'],
+            'worker_name' => [$device !== null ? 'required' : 'nullable', 'string', 'max:255'],
+            'app_version' => ['nullable', 'string', 'max:50'],
         ], [], [
             'uuid' => 'UUID del registro',
             'project_uuid' => 'proyecto',
@@ -38,6 +45,9 @@ class RecordController extends Controller
             'gps' => 'ubicación GPS',
             'captured_at' => 'fecha de captura',
             'photos_meta' => 'metadatos de fotos',
+            'worker_document' => 'cédula del trabajador',
+            'worker_name' => 'nombre del trabajador',
+            'app_version' => 'versión de la app',
         ]);
 
         $answers = $this->decodeJsonArray($base['answers'], 'answers', 'Las respuestas no tienen un formato JSON válido.');
@@ -54,15 +64,24 @@ class RecordController extends Controller
         $existing = Record::query()->where('uuid', $recordUuid)->with('photos')->first();
 
         if ($existing !== null) {
-            if ((int) $existing->user_id !== (int) $user->id) {
+            $belongsToSender = $device !== null
+                ? (int) $existing->project_device_id === (int) $device->id
+                : $user !== null && (int) $existing->user_id === (int) $user->id;
+
+            if (! $belongsToSender) {
                 return response()->json([
-                    'message' => 'No tienes permiso para modificar un registro de otro usuario.',
+                    'message' => 'No tienes permiso para modificar un registro de otro remitente.',
                 ], 403);
             }
 
             $project = Project::query()->where('id', $existing->project_id)->first();
             $savedCount = $this->storeMissingPhotos($request, $existing, $project?->uuid ?? $base['project_uuid'], $photosMeta);
-            $user->forceFill(['last_synced_at' => now()])->save();
+            if ($user !== null) {
+                $user->forceFill(['last_synced_at' => now()])->save();
+            }
+            if ($device !== null) {
+                $device->forceFill(['last_seen_at' => now(), 'app_version' => $base['app_version'] ?? $device->app_version])->save();
+            }
 
             return response()->json([
                 'data' => [
@@ -76,12 +95,23 @@ class RecordController extends Controller
         }
 
         // Verify project assignment & not archived
-        $project = $user->projects()
-            ->where('projects.uuid', $base['project_uuid'])
-            ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
-            ->firstOrFail();
+        if ($device !== null) {
+            $project = $device->project;
+            abort_unless(
+                $project !== null
+                    && $project->uuid === $base['project_uuid']
+                    && ! $project->isArchived(),
+                403
+            );
+        } else {
+            abort_if($user === null, 401);
+            $project = $user->projects()
+                ->where('projects.uuid', $base['project_uuid'])
+                ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
+                ->firstOrFail();
 
-        Gate::forUser($user)->authorize('viewAssignedApi', $project);
+            Gate::forUser($user)->authorize('viewAssignedApi', $project);
+        }
 
         // Find the EXACT published version captured by the collector (even if no longer the latest)
         $version = $project->versions()->where('number', (int) $base['version'])->first();
@@ -133,6 +163,25 @@ class RecordController extends Controller
             ? $gps['flag']
             : 'missing';
 
+        $worker = null;
+        $needsReview = false;
+        $workerDocument = trim((string) ($base['worker_document'] ?? ''));
+        $workerName = trim((string) ($base['worker_name'] ?? ''));
+
+        if ($device !== null) {
+            $worker = ProjectWorker::query()
+                ->where('project_id', $project->id)
+                ->where('document_number', $workerDocument)
+                ->where('is_active', true)
+                ->first();
+
+            if ($worker === null) {
+                $needsReview = true;
+            } else {
+                $workerName = $worker->name;
+            }
+        }
+
         $syncedAt = now();
         $storedPaths = [];
 
@@ -142,6 +191,10 @@ class RecordController extends Controller
                 $project,
                 $version,
                 $user,
+                $device,
+                $workerDocument,
+                $workerName,
+                $needsReview,
                 $answers,
                 $gps,
                 $gpsFlag,
@@ -155,7 +208,12 @@ class RecordController extends Controller
                     'project_id' => $project->id,
                     'project_version_id' => $version->id,
                     'version_number' => $version->number,
-                    'user_id' => $user->id,
+                    'user_id' => $user?->id,
+                    'project_device_id' => $device?->id,
+                    'worker_document' => $workerDocument !== '' ? $workerDocument : null,
+                    'worker_name' => $workerName !== '' ? $workerName : null,
+                    'app_version' => $base['app_version'] ?? null,
+                    'needs_review' => $needsReview,
                     'answers' => $answers,
                     'gps_latitude' => isset($gps['latitude']) && is_numeric($gps['latitude']) ? (float) $gps['latitude'] : null,
                     'gps_longitude' => isset($gps['longitude']) && is_numeric($gps['longitude']) ? (float) $gps['longitude'] : null,
@@ -196,7 +254,15 @@ class RecordController extends Controller
                     ]);
                 }
 
-                $user->forceFill(['last_synced_at' => $syncedAt])->save();
+                if ($user !== null) {
+                    $user->forceFill(['last_synced_at' => $syncedAt])->save();
+                }
+                if ($device !== null) {
+                    $device->forceFill([
+                        'last_seen_at' => $syncedAt,
+                        'app_version' => $base['app_version'] ?? $device->app_version,
+                    ])->save();
+                }
 
                 return $record;
             });
@@ -216,6 +282,7 @@ class RecordController extends Controller
                 'synced_at' => $record->synced_at->toISOString(),
                 'saved_photos_count' => $savedPhotosCount,
                 'expected_photos_count' => count($validatedFiles),
+                'needs_review' => $record->needs_review,
             ],
         ], 201);
     }

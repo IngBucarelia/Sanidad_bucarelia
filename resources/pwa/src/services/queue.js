@@ -24,17 +24,25 @@ function extractReadableError(error) {
 }
 
 /**
- * Process a single queued record strictly belonging to the current user.
+ * Process a single queued record with the connection for its project.
  * Deletes it from IndexedDB ONLY after the server confirms both the record
  * and ALL its photos were saved.
  */
-export async function uploadSingleQueuedRecord(token, userId, record, { onStateChange = null } = {}) {
-    if (record.user_id !== null && record.user_id !== undefined && Number(record.user_id) !== Number(userId)) {
-        return {
-            status: 'skipped',
-            error: 'Este registro pertenece a otro usuario.',
-            authExpired: false,
-        };
+export async function uploadSingleQueuedRecord(connection, record, { onStateChange = null } = {}) {
+    if (!record.worker_document || !record.worker_name) {
+        const message = 'Este registro es anterior a la activación por celular. Se conserva localmente para revisión manual.';
+        await updateRecordUploadState(record.id, { upload_status: 'error', upload_error: message });
+        onStateChange?.();
+
+        return { status: 'error', error: message, accessRevoked: false };
+    }
+
+    if (!connection?.token || connection.project_uuid !== record.project_uuid) {
+        const message = 'Conecta nuevamente este celular al proyecto para subir el registro. La cola se conserva.';
+        await updateRecordUploadState(record.id, { upload_status: 'error', upload_error: message });
+        onStateChange?.();
+
+        return { status: 'error', error: message, accessRevoked: false };
     }
 
     await updateRecordUploadState(record.id, {
@@ -45,7 +53,7 @@ export async function uploadSingleQueuedRecord(token, userId, record, { onStateC
     onStateChange?.();
 
     try {
-        const { data, expectedPhotosCount } = await uploadRecordWithPhotos(token, record);
+        const { data, expectedPhotosCount } = await uploadRecordWithPhotos(connection.token, record);
         const confirmedStatus = data?.status === 'created' || data?.status === 'already_exists';
         const savedPhotosCount = Number(data?.saved_photos_count ?? -1);
         const serverExpected = Number(data?.expected_photos_count ?? expectedPhotosCount);
@@ -68,12 +76,12 @@ export async function uploadSingleQueuedRecord(token, userId, record, { onStateC
         return {
             status: 'uploaded',
             error: null,
-            authExpired: false,
+            accessRevoked: false,
         };
     } catch (error) {
-        const isAuthExpired = error instanceof ApiError && error.status === 401;
-        const message = isAuthExpired
-            ? 'Tu sesión venció. Inicia sesión nuevamente para subir este registro.'
+        const isAccessRevoked = error instanceof ApiError && (error.status === 401 || error.status === 403);
+        const message = isAccessRevoked
+            ? 'Este celular fue desactivado o perdió su activación. La cola local se conserva.'
             : extractReadableError(error);
 
         await updateRecordUploadState(record.id, {
@@ -85,23 +93,26 @@ export async function uploadSingleQueuedRecord(token, userId, record, { onStateC
         return {
             status: 'error',
             error: message,
-            authExpired: isAuthExpired,
+            accessRevoked: isAccessRevoked,
         };
     }
 }
 
 /**
- * Process the authenticated user's queue record by record.
+ * Process the phone queue record by record.
  * - One error does NOT stop the remaining records.
- * - If the session expired (401), stops cleanly and keeps the entire queue intact.
+ * - Revoked devices keep every affected record locally.
  */
-export async function processUploadQueue(token, userId, { onProgress = null, onStateChange = null } = {}) {
-    const queue = await listPendingRecords(userId);
+export async function processUploadQueue(connections, { onProgress = null, onStateChange = null } = {}) {
+    const queue = await listPendingRecords();
     const total = queue.length;
+    const connectionByProject = new Map(
+        (Array.isArray(connections) ? connections : []).map((connection) => [connection.project_uuid, connection])
+    );
 
     let uploaded = 0;
     let failed = 0;
-    let authExpired = false;
+    let accessRevoked = false;
 
     for (let index = 0; index < total; index += 1) {
         const record = queue[index];
@@ -114,12 +125,14 @@ export async function processUploadQueue(token, userId, { onProgress = null, onS
             projectName: record.project_name || 'Registro',
         });
 
-        const result = await uploadSingleQueuedRecord(token, userId, record, { onStateChange });
+        const result = await uploadSingleQueuedRecord(connectionByProject.get(record.project_uuid), record, {
+            onStateChange,
+        });
 
-        if (result.authExpired) {
-            authExpired = true;
+        if (result.accessRevoked) {
+            accessRevoked = true;
             failed += 1;
-            break;
+            continue;
         }
 
         if (result.status === 'uploaded') {
@@ -133,6 +146,6 @@ export async function processUploadQueue(token, userId, { onProgress = null, onS
         total,
         uploaded,
         failed,
-        authExpired,
+        accessRevoked,
     };
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\ProjectDevice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +16,22 @@ class ProjectController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $device = $this->deviceFrom($request);
+
+        if ($device !== null) {
+            $project = $device->project;
+            $version = $project?->versions()->first();
+            $this->touchDevice($device, $request);
+
+            return response()->json(['data' => $project === null ? [] : [[
+                'uuid' => $project->uuid,
+                'name' => $project->name,
+                'description' => $project->description,
+                'role' => 'device',
+                'published_version' => $version?->number,
+            ]]]);
+        }
+
         Gate::forUser($request->user())->authorize('viewAssignedApiList', Project::class);
 
         $projects = $request->user()->projects()
@@ -46,6 +63,13 @@ class ProjectController extends Controller
                         'version' => $version->number,
                         'image' => $option['image_id'],
                     ]);
+                    if ($this->deviceFrom($request) !== null) {
+                        $option['image_url'] = route('api.device.projects.images', [
+                            'uuid' => $project->uuid,
+                            'version' => $version->number,
+                            'image' => $option['image_id'],
+                        ]);
+                    }
                 }
             }
             unset($option);
@@ -75,6 +99,21 @@ class ProjectController extends Controller
 
     private function assignedProject(Request $request, string $uuid): Project
     {
+        $device = $this->deviceFrom($request);
+
+        if ($device !== null) {
+            $project = $device->project;
+            abort_unless(
+                $project !== null
+                    && $project->uuid === $uuid
+                    && ! $project->isArchived(),
+                404
+            );
+            $this->touchDevice($device, $request);
+
+            return $project;
+        }
+
         $project = $request->user()->projects()
             ->where('projects.uuid', $uuid)
             ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
@@ -83,5 +122,52 @@ class ProjectController extends Controller
         Gate::forUser($request->user())->authorize('viewAssignedApi', $project);
 
         return $project;
+    }
+
+    public function device(Request $request): JsonResponse
+    {
+        $device = $this->deviceFrom($request);
+        abort_if($device === null, 401);
+        $this->touchDevice($device, $request);
+
+        return response()->json(['data' => [
+            'uuid' => $device->uuid,
+            'name' => $device->name,
+            'project_uuid' => $device->project->uuid,
+            'project_name' => $device->project->name,
+            'last_seen_at' => $device->last_seen_at?->toISOString(),
+        ]]);
+    }
+
+    public function workers(Request $request): JsonResponse
+    {
+        $device = $this->deviceFrom($request);
+        abort_if($device === null || $device->project === null, 401);
+        $this->touchDevice($device, $request);
+
+        return response()->json(['data' => $device->project->workers()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['document_number', 'name'])
+            ->map(fn ($worker): array => [
+                'document_number' => $worker->document_number,
+                'name' => $worker->name,
+            ])
+            ->values()]);
+    }
+
+    private function deviceFrom(Request $request): ?ProjectDevice
+    {
+        $device = $request->attributes->get('projectDevice');
+
+        return $device instanceof ProjectDevice ? $device : null;
+    }
+
+    private function touchDevice(ProjectDevice $device, Request $request): void
+    {
+        $device->forceFill([
+            'last_seen_at' => now(),
+            'app_version' => trim((string) $request->header('X-App-Version', $device->app_version)) ?: $device->app_version,
+        ])->save();
     }
 }

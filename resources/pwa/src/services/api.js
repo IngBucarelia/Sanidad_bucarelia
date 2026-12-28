@@ -17,6 +17,10 @@ function buildUrl(path) {
     return `${cleanBase}${cleanPath}`;
 }
 
+const requestVersionHeader = {
+    'X-App-Version': typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0',
+};
+
 async function parseErrorResponse(response) {
     const retryAfter = response.headers.get('Retry-After');
     let payload = null;
@@ -39,9 +43,9 @@ async function parseErrorResponse(response) {
     const message =
         payload?.message ||
         (response.status === 401
-            ? 'Tu sesión venció o fue revocada. Inicia sesión nuevamente.'
+            ? 'Este celular no está activado. Conecta el proyecto nuevamente.'
             : response.status === 403
-              ? 'No tienes permiso para realizar esta acción.'
+              ? 'Este celular fue desactivado. El registro permanece en la cola local.'
               : response.status === 404
                 ? 'El recurso solicitado no está disponible.'
                 : 'No se pudo completar la solicitud.');
@@ -56,6 +60,7 @@ async function parseErrorResponse(response) {
 async function requestJson(path, { method = 'GET', token = null, body = null } = {}) {
     const headers = {
         Accept: 'application/json',
+        ...requestVersionHeader,
     };
 
     if (token) {
@@ -104,38 +109,30 @@ export function detectDeviceName() {
     return 'PWA Escritorio';
 }
 
-export async function loginWithApi({ email, password, deviceName }) {
-    return requestJson('/login', {
+export async function activateDevice({ code, installationId, deviceName }) {
+    return requestJson('/device-activations', {
         method: 'POST',
         body: {
-            email: String(email || '').trim(),
-            password: String(password || ''),
+            code: String(code || '').trim(),
+            installation_id: installationId,
             device_name: deviceName || detectDeviceName(),
+            app_version: requestVersionHeader['X-App-Version'],
         },
     });
 }
 
-export async function fetchCurrentUser(token) {
-    const payload = await requestJson('/user', { token });
-
-    return payload?.data || null;
-}
-
-export async function logoutFromApi(token) {
-    return requestJson('/logout', {
-        method: 'POST',
-        token,
-    });
+export async function fetchCurrentDevice(token) {
+    return (await requestJson('/device', { token }))?.data || null;
 }
 
 export async function fetchAssignedProjects(token) {
-    const payload = await requestJson('/projects', { token });
+    const payload = await requestJson('/device/projects', { token });
 
     return Array.isArray(payload?.data) ? payload.data : [];
 }
 
 export async function fetchPublishedProject(token, projectUuid) {
-    const payload = await requestJson(`/projects/${encodeURIComponent(projectUuid)}/published`, { token });
+    const payload = await requestJson(`/device/projects/${encodeURIComponent(projectUuid)}/published`, { token });
 
     return payload?.data || null;
 }
@@ -152,6 +149,7 @@ export async function fetchProtectedImageBlob(token, imageUrl) {
             headers: {
                 Authorization: `Bearer ${token}`,
                 Accept: 'image/*,*/*',
+                ...requestVersionHeader,
             },
             cache: 'no-store',
         });
@@ -176,6 +174,9 @@ export async function uploadRecordWithPhotos(token, record) {
     formData.append('project_uuid', String(record.project_uuid));
     formData.append('version', String(record.version));
     formData.append('answers', JSON.stringify(record.answers || {}));
+    formData.append('worker_document', String(record.worker_document || ''));
+    formData.append('worker_name', String(record.worker_name || ''));
+    formData.append('app_version', String(record.app_version || requestVersionHeader['X-App-Version']));
 
     if (record.gps) {
         formData.append('gps', JSON.stringify(record.gps));
@@ -220,11 +221,12 @@ export async function uploadRecordWithPhotos(token, record) {
     let response;
 
     try {
-        response = await fetch(buildUrl('/records'), {
+        response = await fetch(buildUrl('/device/records'), {
             method: 'POST',
             headers: {
                 Authorization: `Bearer ${token}`,
                 Accept: 'application/json',
+                ...requestVersionHeader,
             },
             body: formData,
             cache: 'no-store',
@@ -243,5 +245,11 @@ export async function uploadRecordWithPhotos(token, record) {
         data: payload?.data || null,
         expectedPhotosCount: photosMeta.length,
     };
+}
+
+export async function fetchWorkers(token) {
+    const payload = await requestJson('/device/workers', { token });
+
+    return Array.isArray(payload?.data) ? payload.data : [];
 }
 

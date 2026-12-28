@@ -10,6 +10,8 @@ class FormScreen extends Model
 {
     public const TYPE_START = 'start';
 
+    public const TYPE_WORKER_DOCUMENT = 'worker_document';
+
     public const TYPE_SINGLE_CHOICE = 'single_choice';
 
     public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
@@ -35,6 +37,7 @@ class FormScreen extends Model
      */
     public const TYPE_OPTIONS = [
         self::TYPE_START => 'Inicio',
+        self::TYPE_WORKER_DOCUMENT => 'Cédula del trabajador',
         self::TYPE_SINGLE_CHOICE => 'Selección única',
         self::TYPE_MULTIPLE_CHOICE => 'Selección múltiple',
         self::TYPE_LIST_WITH_QUANTITIES => 'Lista con cantidades',
@@ -49,6 +52,7 @@ class FormScreen extends Model
      */
     public const TYPE_DESCRIPTIONS = [
         self::TYPE_START => 'Mensaje inicial del formulario.',
+        self::TYPE_WORKER_DOCUMENT => 'Identifica al trabajador con la cédula descargada en el celular.',
         self::TYPE_SINGLE_CHOICE => 'La persona elige una sola opción.',
         self::TYPE_MULTIPLE_CHOICE => 'La persona puede marcar varias opciones.',
         self::TYPE_LIST_WITH_QUANTITIES => 'Varias opciones en una pantalla, cada una con una cantidad entera (mínimo 0).',
@@ -178,6 +182,16 @@ class FormScreen extends Model
         return $this->type === self::TYPE_START;
     }
 
+    public function isWorkerDocument(): bool
+    {
+        return $this->type === self::TYPE_WORKER_DOCUMENT;
+    }
+
+    public function isFixed(): bool
+    {
+        return $this->isStart() || $this->isWorkerDocument();
+    }
+
     public function isChoice(): bool
     {
         return in_array($this->type, [self::TYPE_SINGLE_CHOICE, self::TYPE_MULTIPLE_CHOICE, self::TYPE_LIST_WITH_QUANTITIES], true);
@@ -195,7 +209,7 @@ class FormScreen extends Model
 
     public function isReturnPoint(): bool
     {
-        return ! $this->isStart() && (bool) $this->is_return_point;
+        return ! $this->isFixed() && (bool) $this->is_return_point;
     }
 
     public function isInBranch(): bool

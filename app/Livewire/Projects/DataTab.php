@@ -24,6 +24,10 @@ class DataTab extends Component
 
     public string $collectorId = '';
 
+    public string $workerDocument = '';
+
+    public string $deviceId = '';
+
     public string $choiceScreenId = '';
 
     public string $choiceOptionKey = '';
@@ -51,6 +55,16 @@ class DataTab extends Component
         $this->resetPage();
     }
 
+    public function updatedWorkerDocument(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDeviceId(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedChoiceScreenId(): void
     {
         $this->choiceOptionKey = '';
@@ -67,6 +81,8 @@ class DataTab extends Component
         $this->dateFrom = '';
         $this->dateTo = '';
         $this->collectorId = '';
+        $this->workerDocument = '';
+        $this->deviceId = '';
         $this->choiceScreenId = '';
         $this->choiceOptionKey = '';
         $this->resetPage();
@@ -99,6 +115,8 @@ class DataTab extends Component
             'date_from' => $this->dateFrom,
             'date_to' => $this->dateTo,
             'collector_id' => $this->collectorId,
+            'worker_document' => $this->workerDocument,
+            'device_id' => $this->deviceId,
             'choice_screen_id' => $this->choiceScreenId,
             'choice_option_key' => $this->choiceOptionKey,
         ];
@@ -117,7 +135,9 @@ class DataTab extends Component
                 'lng' => (float) $r->gps_longitude,
                 'accuracy' => $r->gps_accuracy,
                 'flag' => $r->gps_flag,
-                'collector' => $r->user?->name ?? 'Usuario no disponible',
+                'collector' => $r->worker_name ?: ($r->user?->name ?? 'Usuario no disponible'),
+                'worker_document' => $r->worker_document,
+                'device' => $r->device?->name,
                 'date' => $r->captured_at?->format('d/m/Y H:i') ?? '—',
                 'version' => $r->version_number,
                 'photos' => (int) ($r->photos_count ?? 0),
@@ -141,6 +161,23 @@ class DataTab extends Component
             ->mapWithKeys(fn (User $u): array => [$u->id => $u->name])
             ->all();
 
+        $workerRows = Record::query()
+            ->where('project_id', $project->id)
+            ->whereNotNull('worker_document')
+            ->selectRaw('worker_document, MAX(worker_name) as worker_name')
+            ->groupBy('worker_document')
+            ->orderBy('worker_name')
+            ->get();
+        $workers = $workerRows->mapWithKeys(fn (Record $record): array => [
+            $record->worker_document => $record->worker_document.' — '.$record->worker_name,
+        ])->all();
+
+        $devices = $project->devices()
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn ($device): array => [$device->id => $device->name])
+            ->all();
+
         $choiceScreens = $service->getChoiceScreensForProject($project);
         $choiceScreenOptions = collect($choiceScreens)
             ->mapWithKeys(fn (array $s): array => [$s['id'] => $s['title']])
@@ -156,7 +193,7 @@ class DataTab extends Component
         if ($this->selectedRecordId !== null) {
             $selectedRecord = Record::query()
                 ->where('project_id', $project->id)
-                ->with(['user', 'projectVersion', 'photos'])
+                ->with(['user', 'device', 'projectVersion', 'photos'])
                 ->find($this->selectedRecordId);
 
             if ($selectedRecord !== null) {
@@ -172,6 +209,8 @@ class DataTab extends Component
         $hasFilters = $this->dateFrom !== ''
             || $this->dateTo !== ''
             || $this->collectorId !== ''
+            || $this->workerDocument !== ''
+            || $this->deviceId !== ''
             || ($this->choiceScreenId !== '' && $this->choiceOptionKey !== '');
 
         return view('livewire.projects.data-tab', [
@@ -179,6 +218,8 @@ class DataTab extends Component
             'records' => $records,
             'mapPoints' => $mapPoints,
             'collectors' => $collectors,
+            'workers' => $workers,
+            'devices' => $devices,
             'choiceScreenOptions' => $choiceScreenOptions,
             'selectedScreenChoices' => $selectedScreenChoices,
             'selectedRecord' => $selectedRecord,

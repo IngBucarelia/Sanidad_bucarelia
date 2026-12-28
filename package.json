@@ -29,6 +29,8 @@
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
         "mdb-reader": "^4.0.0",
+        "qrcode": "^1.5.4",
+        "qr-scanner": "^1.4.2",
         "vue": "^3.5.48"
     }
 }

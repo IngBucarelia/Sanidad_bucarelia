@@ -92,6 +92,16 @@
                                 </div>
                             </template>
 
+                            <template x-if="currentScreen.type === 'worker_document'">
+                                <div class="rounded-2xl border-2 border-primary/20 bg-background/70 p-3 text-center">
+                                    <p class="text-xs font-medium text-text/65">En el celular se validará sin conexión.</p>
+                                    <div class="mt-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-left text-xs font-semibold text-text/50">
+                                        Número de cédula
+                                    </div>
+                                    <p class="mt-2 text-[11px] leading-relaxed text-text/55">Se mostrará el nombre del trabajador antes de continuar.</p>
+                                </div>
+                            </template>
+
                             <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'multiple_choice'">
                                 <div>
                                     <p

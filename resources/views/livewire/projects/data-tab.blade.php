@@ -46,7 +46,7 @@
             </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             <div>
                 <label for="filter-date-from" class="mb-1.5 block text-xs font-semibold text-text/75">Desde</label>
                 <input
@@ -68,7 +68,7 @@
             </div>
 
             <div>
-                <label for="filter-collector" class="mb-1.5 block text-xs font-semibold text-text/75">Recolector</label>
+                <label for="filter-collector" class="mb-1.5 block text-xs font-semibold text-text/75">Usuario histórico</label>
                 <select
                     id="filter-collector"
                     wire:model.live="collectorId"
@@ -76,6 +76,34 @@
                 >
                     <option value="">Todos</option>
                     @foreach ($collectors as $id => $name)
+                        <option value="{{ $id }}">{{ $name }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label for="filter-worker" class="mb-1.5 block text-xs font-semibold text-text/75">Trabajador</label>
+                <select
+                    id="filter-worker"
+                    wire:model.live="workerDocument"
+                    class="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                    <option value="">Todos</option>
+                    @foreach ($workers as $document => $label)
+                        <option value="{{ $document }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label for="filter-device" class="mb-1.5 block text-xs font-semibold text-text/75">Dispositivo</label>
+                <select
+                    id="filter-device"
+                    wire:model.live="deviceId"
+                    class="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                    <option value="">Todos</option>
+                    @foreach ($devices as $id => $name)
                         <option value="{{ $id }}">{{ $name }}</option>
                     @endforeach
                 </select>
@@ -159,7 +187,8 @@
                     <thead class="bg-background/60">
                         <tr>
                             <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Fecha captura</th>
-                            <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Recolector</th>
+                            <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Trabajador</th>
+                            <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Dispositivo</th>
                             <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Versión</th>
                             <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">GPS</th>
                             <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Fotos</th>
@@ -185,7 +214,18 @@
                                     {{ $record->captured_at?->locale('es')->translatedFormat('d M Y, H:i') ?? '—' }}
                                 </td>
                                 <td class="px-5 py-3.5 text-text/80">
-                                    {{ $record->user?->name ?? 'Usuario no disponible' }}
+                                    @if ($record->worker_name)
+                                        <span class="font-semibold text-text">{{ $record->worker_name }}</span>
+                                        <span class="block font-mono text-xs text-text/55">{{ $record->worker_document }}</span>
+                                    @else
+                                        {{ $record->user?->name ?? 'Usuario histórico no disponible' }}
+                                    @endif
+                                    @if ($record->needs_review)
+                                        <span class="mt-1 block"><x-badge variant="warning">Por revisar</x-badge></span>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3.5 text-text/75">
+                                    {{ $record->device?->name ?? ($record->user ? 'Usuario / API anterior' : '—') }}
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3.5">
                                     <x-badge variant="neutral">v{{ $record->version_number }}</x-badge>
@@ -217,8 +257,11 @@
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <p class="text-sm font-semibold text-text">
-                                    {{ $record->user?->name ?? 'Usuario no disponible' }}
+                                    {{ $record->worker_name ?: ($record->user?->name ?? 'Usuario histórico no disponible') }}
                                 </p>
+                                @if ($record->worker_document)
+                                    <p class="font-mono text-xs text-text/55">{{ $record->worker_document }}</p>
+                                @endif
                                 <p class="text-xs text-text/60">
                                     {{ $record->captured_at?->locale('es')->translatedFormat('d M Y, H:i') ?? '—' }}
                                 </p>
@@ -228,7 +271,7 @@
 
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-xs text-text/65">
-                                {{ $record->photos_count }} foto(s) ·
+                                {{ $record->device?->name ?? 'Usuario histórico' }} · {{ $record->photos_count }} foto(s) ·
                                 {{ $record->gps_flag === 'ok' ? "GPS ±{$record->gps_accuracy} m" : ($record->gps_flag === 'low_accuracy' ? 'GPS precisión baja' : 'Sin GPS') }}
                             </span>
                             <x-button variant="secondary" size="sm" wire:click="openRecordDetail({{ $record->id }})">
@@ -255,8 +298,22 @@
                         <dd class="mt-1 break-all font-mono font-semibold text-text">{{ $selectedRecord->uuid }}</dd>
                     </div>
                     <div>
-                        <dt class="font-medium uppercase tracking-wide text-text/50">Recolector</dt>
-                        <dd class="mt-1 font-semibold text-text">{{ $selectedRecord->user?->name ?? 'Usuario no disponible' }}</dd>
+                        <dt class="font-medium uppercase tracking-wide text-text/50">Trabajador</dt>
+                        <dd class="mt-1 font-semibold text-text">{{ $selectedRecord->worker_name ?: 'Registro de usuario histórico' }}</dd>
+                        @if ($selectedRecord->worker_document)
+                            <dd class="font-mono text-xs text-text/55">{{ $selectedRecord->worker_document }}</dd>
+                        @endif
+                        @if ($selectedRecord->needs_review)
+                            <dd class="mt-1"><x-badge variant="warning">Por revisar</x-badge></dd>
+                        @endif
+                    </div>
+                    <div>
+                        <dt class="font-medium uppercase tracking-wide text-text/50">Dispositivo</dt>
+                        <dd class="mt-1 font-semibold text-text">{{ $selectedRecord->device?->name ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium uppercase tracking-wide text-text/50">Usuario histórico</dt>
+                        <dd class="mt-1 font-semibold text-text">{{ $selectedRecord->user?->name ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="font-medium uppercase tracking-wide text-text/50">Versión del formulario</dt>

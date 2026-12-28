@@ -30,6 +30,8 @@ class ProjectRecordExportController extends Controller
             'date_from' => (string) $request->query('date_from', ''),
             'date_to' => (string) $request->query('date_to', ''),
             'collector_id' => (string) $request->query('collector_id', ''),
+            'worker_document' => (string) $request->query('worker_document', ''),
+            'device_id' => (string) $request->query('device_id', ''),
             'choice_screen_id' => (string) $request->query('choice_screen_id', ''),
             'choice_option_key' => (string) $request->query('choice_option_key', ''),
         ];
@@ -82,6 +84,11 @@ class ProjectRecordExportController extends Controller
                 'Fecha de sincronización',
                 'Recolector',
                 'Correo',
+                'Trabajador',
+                'Cédula',
+                'Dispositivo',
+                'Versión de app',
+                'Por revisar',
                 'Versión',
                 'Latitud',
                 'Longitud',
@@ -111,6 +118,11 @@ class ProjectRecordExportController extends Controller
                     $record->synced_at?->format('Y-m-d H:i:s') ?? '',
                     $record->user?->name ?? '',
                     $record->user?->email ?? '',
+                    $record->worker_name ?? '',
+                    $record->worker_document ?? '',
+                    $record->device?->name ?? '',
+                    $record->app_version ?? '',
+                    $record->needs_review ? 'Sí' : 'No',
                     'v'.$record->version_number,
                     $record->gps_latitude !== null ? number_format((float) $record->gps_latitude, 7, ',', '') : '',
                     $record->gps_longitude !== null ? number_format((float) $record->gps_longitude, 7, ',', '') : '',
@@ -156,6 +168,11 @@ class ProjectRecordExportController extends Controller
                     'version' => $record->version_number,
                     'collector' => $record->user?->name ?? '',
                     'collector_email' => $record->user?->email ?? '',
+                    'worker' => $record->worker_name,
+                    'worker_document' => $record->worker_document,
+                    'device' => $record->device?->name,
+                    'app_version' => $record->app_version,
+                    'needs_review' => $record->needs_review,
                     'captured_at' => $record->captured_at?->toISOString(),
                     'synced_at' => $record->synced_at?->toISOString(),
                     'gps_accuracy' => $record->gps_accuracy,
@@ -195,11 +212,15 @@ class ProjectRecordExportController extends Controller
                 continue;
             }
 
-            $title = trim(($record->user?->name ?? 'Registro').' · '.($record->captured_at?->format('d/m/Y H:i') ?? ''));
+            $title = trim(($record->worker_name ?: ($record->user?->name ?? 'Registro')).' · '.($record->captured_at?->format('d/m/Y H:i') ?? ''));
             $descriptionParts = [
                 '<strong>UUID:</strong> '.e($record->uuid),
                 '<strong>Versión:</strong> v'.$record->version_number,
                 '<strong>Recolector:</strong> '.e($record->user?->name ?? '—'),
+                '<strong>Trabajador:</strong> '.e($record->worker_name ?? '—'),
+                '<strong>Cédula:</strong> '.e($record->worker_document ?? '—'),
+                '<strong>Dispositivo:</strong> '.e($record->device?->name ?? '—'),
+                '<strong>Por revisar:</strong> '.($record->needs_review ? 'Sí' : 'No'),
                 '<strong>Precisión GPS:</strong> '.($record->gps_accuracy !== null ? "±{$record->gps_accuracy} m" : '—'),
                 '<strong>Fotos:</strong> '.((int) ($record->photos_count ?? 0)),
             ];

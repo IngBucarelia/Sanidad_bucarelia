@@ -12,16 +12,16 @@
                     <x-form-icon :name="$preview['type']" class="h-4 w-4" />
                 </span>
                 <h3 class="min-w-0 break-words text-lg font-semibold text-text">
-                    {{ $isStart ? 'Pantalla de inicio' : ($selectedScreen?->typeLabel() ?? 'Pantalla') }}
+                    {{ $selectedScreen?->isFixed() ? $selectedScreen->typeLabel() : ($selectedScreen?->typeLabel() ?? 'Pantalla') }}
                 </h3>
             </div>
         </div>
         <x-badge variant="neutral">{{ $selectedPosition }} de {{ $totalScreens }}</x-badge>
     </div>
 
-    @if ($isStart)
+    @if ($isFixed)
         <div class="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-3.5 text-xs leading-relaxed text-text/70">
-            La pantalla de inicio siempre es la primera. Aquí puedes cambiar el mensaje de bienvenida.
+            Esta pantalla es fija: conserva su posición, no se puede duplicar ni eliminar. Puedes ajustar su texto y ayuda.
         </div>
     @endif
 
@@ -55,18 +55,18 @@
             maxlength="5000"
         />
 
-        <label for="screen-required" class="flex items-start gap-3 rounded-2xl border border-border bg-background/40 p-4 {{ $isStart ? 'cursor-default' : 'cursor-pointer' }}">
+        <label for="screen-required" class="flex items-start gap-3 rounded-2xl border border-border bg-background/40 p-4 {{ $isFixed ? 'cursor-default' : 'cursor-pointer' }}">
             <input
                 id="screen-required"
                 type="checkbox"
                 wire:model.live="isRequired"
-                @disabled($isStart)
+                @disabled($isFixed)
                 class="mt-0.5 h-4 w-4 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
             >
             <span>
                 <span class="block text-sm font-medium text-text">Obligatorio</span>
                 <span class="mt-0.5 block text-xs leading-relaxed text-text/60">
-                    {{ $isStart ? 'La pantalla de inicio siempre se muestra primero; esta opción no cambia el recorrido.' : 'La persona deberá responder esta pantalla para continuar.' }}
+                    {{ $isFixed ? 'Las pantallas fijas tienen una regla de obligatoriedad propia.' : 'La persona deberá responder esta pantalla para continuar.' }}
                 </span>
             </span>
         </label>
@@ -74,18 +74,18 @@
             <p class="-mt-3 text-sm text-danger" role="alert">{{ $message }}</p>
         @enderror
 
-        <label for="screen-return-point" class="flex items-start gap-3 rounded-2xl border border-border bg-background/40 p-4 {{ $isStart ? 'cursor-default' : 'cursor-pointer' }}">
+        <label for="screen-return-point" class="flex items-start gap-3 rounded-2xl border border-border bg-background/40 p-4 {{ $isFixed ? 'cursor-default' : 'cursor-pointer' }}">
             <input
                 id="screen-return-point"
                 type="checkbox"
                 wire:model.live="isReturnPoint"
-                @disabled($isStart)
+                @disabled($isFixed)
                 class="mt-0.5 h-4 w-4 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
             >
             <span>
                 <span class="block text-sm font-medium text-text">Punto de retorno</span>
                 <span class="mt-0.5 block text-xs leading-relaxed text-text/60">
-                    {{ $isStart ? 'La pantalla de inicio no se puede usar como punto de retorno.' : 'Después de guardar, la persona puede volver a esta pantalla sin perder las respuestas anteriores (por ejemplo, observador o lote).' }}
+                    {{ $isFixed ? 'Las pantallas fijas no se pueden usar como punto de retorno.' : 'Después de guardar, la persona puede volver a esta pantalla sin perder las respuestas anteriores (por ejemplo, observador o lote).' }}
                 </span>
             </span>
         </label>

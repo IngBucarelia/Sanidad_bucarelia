@@ -1,12 +1,12 @@
-# API v1 y publicación
+# API v1, publicación y dispositivos PWA
 
 En el proyecto, abre **Formulario**, revisa el borrador y selecciona **Publicar**. Se validan el inicio y los problemas detectados en el árbol del flujo; cada publicación conserva una copia del formulario, las opciones, listas, ramas e imágenes. El historial muestra fecha y autor. Los cambios posteriores del borrador no modifican las versiones existentes.
 
 Solo pueden publicar quienes tienen permiso para administrar el formulario. Los proyectos archivados no pueden publicarse ni consultarse en la API. La API muestra únicamente proyectos en los que el usuario está asignado, aunque sea administrador. Un proyecto sin publicar aparece en la lista con `published_version: null`.
 
-La autenticación usa tokens Bearer de Sanctum. Cada usuario puede revocar sus tokens en **Tokens de API** del panel. Al desactivar o eliminar un usuario se revocan sus tokens; mientras esté inactivo tampoco puede iniciar sesión. No compartas tokens ni los incluyas en URL. Usa HTTPS fuera del entorno local y conserva `APP_DEBUG=false` en producción.
+El panel administrativo conserva sus usuarios, contraseñas y tokens Bearer de Sanctum. La PWA no usa ese login: se activa por proyecto con un QR o código temporal de un solo uso y recibe un token Bearer exclusivo para ese proyecto. Un celular conserva una conexión independiente por cada proyecto. Desactivar un dispositivo invalida su token sin borrar su cola local.
 
-La API limita todas las solicitudes a 120 por minuto por dirección IP y el inicio de sesión a 5 por minuto por dirección IP, incluidos intentos exitosos. El límite se aplica a todos los dispositivos que comparten una IP. Las respuestas de error contienen `message` en español; las de validación pueden incluir `errors`. El límite devuelve HTTP 429 y el encabezado `Retry-After`.
+Los códigos de activación vencen, pueden revocarse desde **Celulares** y admiten hasta 10 intentos. La API limita todas las solicitudes a 120 por minuto por dirección IP y la activación a 10 por minuto, con un segundo límite de 3 por código/IP. Usa HTTPS fuera del entorno local y conserva `APP_DEBUG=false` en producción.
 
 ## Preparación
 
@@ -18,30 +18,35 @@ Los siguientes ejemplos usan PowerShell. Sustituye los marcadores por valores re
 $base = 'http://localhost/Sanidad_bucarelia/public/api/v1'
 ```
 
-### 1. Iniciar sesión
+## Flujo para la PWA
+
+### 1. Activar un celular
+
+En el proyecto publicado abre **Celulares** y selecciona **Conectar celulares**. El QR abre `/app?activation=CODIGO`; también se puede escribir el código.
 
 ```powershell
 $body = @{
-    email = 'usuario@ejemplo.com'
-    password = 'CONTRASEÑA'
-    device_name = 'Dispositivo de campo'
+    code = 'CODIGO'
+    installation_id = 'UUID-LOCAL-DEL-CELULAR'
+    device_name = 'PWA Android'
+    app_version = '1.0.0'
 } | ConvertTo-Json
-$login = Invoke-RestMethod -Method Post -Uri "$base/login" -ContentType 'application/json' -Body $body
-$headers = @{ Authorization = "Bearer $($login.token)"; Accept = 'application/json' }
+$activation = Invoke-RestMethod -Method Post -Uri "$base/device-activations" -ContentType 'application/json' -Body $body
+$headers = @{ Authorization = "Bearer $($activation.token)"; Accept = 'application/json'; 'X-App-Version' = '1.0.0' }
 ```
 
-La respuesta contiene `token_type` y `token`. El token completo se muestra solo al crearlo.
+El token completo se muestra una sola vez y debe guardarse localmente con el UUID del proyecto.
 
 ### 2. Consultar el usuario actual
 
 ```powershell
-Invoke-RestMethod -Method Get -Uri "$base/user" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/device" -Headers $headers
 ```
 
-### 3. Consultar proyectos asignados
+### 3. Consultar el proyecto conectado
 
 ```powershell
-Invoke-RestMethod -Method Get -Uri "$base/projects" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/device/projects" -Headers $headers
 ```
 
 Cada proyecto incluye `uuid`, nombre, descripción, rol de asignación y número de la última versión publicada.
@@ -50,7 +55,7 @@ Cada proyecto incluye `uuid`, nombre, descripción, rol de asignación y número
 
 ```powershell
 $projectUuid = 'UUID-DEL-PROYECTO'
-$publication = Invoke-RestMethod -Method Get -Uri "$base/projects/$projectUuid/published" -Headers $headers
+$publication = Invoke-RestMethod -Method Get -Uri "$base/device/projects/$projectUuid/published" -Headers $headers
 $publication | ConvertTo-Json -Depth 30
 ```
 
@@ -69,10 +74,16 @@ Invoke-WebRequest -Method Get -Uri $imageUrl -Headers $headers -OutFile 'imagen-
 
 Las imágenes requieren autenticación; abrir la URL sin el encabezado Bearer no permite descargarlas. Las copias publicadas se guardan en el disco privado local y deben incluirse en los respaldos junto con la base de datos.
 
-### 6. Cerrar sesión
+### 6. Descargar trabajadores
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "$base/logout" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/device/workers" -Headers $headers
 ```
 
-Se revoca únicamente el token utilizado en esta solicitud. Para revocar otro dispositivo, usa el panel.
+La respuesta solo incluye `document_number` y `name`. La cédula se valida completamente sin conexión en el celular.
+
+### 7. Subir registros
+
+La PWA envía `POST /api/v1/device/records` como `multipart/form-data` con el UUID, proyecto, versión exacta, respuestas, GPS, cédula, nombre, versión de app y fotos. La operación continúa siendo idempotente por UUID y elimina el registro local solo cuando servidor confirma el registro y todas las fotos. Si la cédula ya no está activa, guarda el registro con «por revisar». Si el dispositivo está desactivado responde 403 y la cola local permanece intacta.
+
+Las pantallas `start` y `worker_document` son las dos primeras de todo formulario publicado. La pantalla de cédula es fija y no forma parte de las respuestas libres.

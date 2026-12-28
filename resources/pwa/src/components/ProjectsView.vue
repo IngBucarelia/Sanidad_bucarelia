@@ -4,7 +4,7 @@ import { deleteLocalRecord } from '../db';
 import { formatBytes } from '../services/storage';
 
 const props = defineProps({
-    user: {
+    worker: {
         type: Object,
         default: null,
     },
@@ -38,7 +38,15 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['open-project', 'resume-draft', 'open-pending', 'draft-deleted', 'sync', 'logout']);
+const emit = defineEmits([
+    'open-project',
+    'resume-draft',
+    'open-pending',
+    'draft-deleted',
+    'sync',
+    'connect-project',
+    'change-worker',
+]);
 
 const discardDialogRef = ref(null);
 const draftToDiscard = ref(null);
@@ -121,20 +129,29 @@ function onDiscardClose() {
                         Panel de campo
                     </p>
                     <h1 class="mt-1 truncate text-xl font-bold tracking-tight text-text sm:text-2xl">
-                        Hola, {{ user?.name || 'Recolector' }}
+                        {{ worker?.name || 'Trabajador' }}
                     </h1>
                     <p class="mt-0.5 truncate text-sm text-text/65">
-                        {{ user?.email || '' }}
+                        Cédula {{ worker?.document_number || '' }}
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    class="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 self-start rounded-full border-2 border-border bg-background/60 px-4 py-2 text-xs font-bold text-text/85 transition hover:bg-background hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:self-center"
-                    @click="emit('logout')"
-                >
-                    Cerrar sesión
-                </button>
+                <div class="flex flex-wrap gap-2 self-start sm:self-center">
+                    <button
+                        type="button"
+                        class="inline-flex min-h-[42px] items-center justify-center rounded-full border-2 border-border bg-background/60 px-4 py-2 text-xs font-bold text-text/85 transition hover:bg-background"
+                        @click="emit('change-worker')"
+                    >
+                        Cambiar trabajador
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary px-4 py-2 text-xs font-bold text-white transition hover:bg-primary-light"
+                        @click="emit('connect-project')"
+                    >
+                        Conectar proyecto
+                    </button>
+                </div>
             </div>
 
             <div class="mt-5 grid gap-3 sm:grid-cols-3">
@@ -224,6 +241,9 @@ function onDiscardClose() {
                         <p class="mt-0.5 text-xs font-medium text-text/70">
                             Versión v{{ draft.version }} · Guardado {{ formatDateTime(draft.updated_at) }}
                         </p>
+                        <p v-if="draft.worker_document" class="mt-0.5 text-xs font-medium text-text/60">
+                            Trabajador: {{ draft.worker_name }} · {{ draft.worker_document }}
+                        </p>
                     </div>
 
                     <div class="flex shrink-0 gap-2">
@@ -250,7 +270,7 @@ function onDiscardClose() {
         <section class="space-y-3">
             <div class="flex items-center justify-between gap-3 px-1">
                 <h2 class="text-base font-bold tracking-tight text-text">
-                    Proyectos asignados
+                    Proyectos conectados
                 </h2>
 
                 <button
@@ -269,13 +289,13 @@ function onDiscardClose() {
                 class="rounded-3xl border-2 border-dashed border-border bg-surface p-8 text-center shadow-soft-sm"
             >
                 <p class="text-sm font-bold text-text">
-                    No hay proyectos asignados descargados todavía.
+                    No hay proyectos conectados descargados todavía.
                 </p>
                 <p class="mt-1 text-xs text-text/65">
                     {{
                         isOnline
-                            ? 'Pulsa «Actualizar app» para buscar tus proyectos asignados.'
-                            : 'Conéctate a internet para descargar tus proyectos por primera vez.'
+                            ? 'Pulsa «Actualizar app» para sincronizar los proyectos conectados.'
+                            : 'Conéctate a internet para descargar los proyectos conectados por primera vez.'
                     }}
                 </p>
             </div>

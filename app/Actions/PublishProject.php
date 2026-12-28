@@ -37,10 +37,16 @@ class PublishProject
                 $flow = app(FormFlow::class)->build($form);
                 $screens = $flow['definition']['screens'];
                 $starts = array_values(array_filter($screens, fn (array $screen): bool => $screen['type'] === FormScreen::TYPE_START));
+                $workers = array_values(array_filter($screens, fn (array $screen): bool => $screen['type'] === FormScreen::TYPE_WORKER_DOCUMENT));
                 $main = array_values(array_filter($screens, fn (array $screen): bool => $screen['flowId'] === 'main'));
 
-                if (count($starts) !== 1 || ($main[0]['id'] ?? null) !== ($starts[0]['id'] ?? null)) {
-                    throw ValidationException::withMessages(['publication' => 'El flujo debe tener una única pantalla de inicio al comienzo.']);
+                if (
+                    count($starts) !== 1
+                    || count($workers) !== 1
+                    || ($main[0]['id'] ?? null) !== ($starts[0]['id'] ?? null)
+                    || ($main[1]['id'] ?? null) !== ($workers[0]['id'] ?? null)
+                ) {
+                    throw ValidationException::withMessages(['publication' => 'El flujo debe comenzar con una pantalla de inicio y la pantalla fija de cédula.']);
                 }
 
                 if ($flow['issues'] !== []) {

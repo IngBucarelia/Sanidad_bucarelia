@@ -3,6 +3,7 @@ import {
     fetchAssignedProjects,
     fetchPublishedProject,
     fetchProtectedImageBlob,
+    fetchWorkers,
 } from './api';
 
 /**
@@ -40,16 +41,42 @@ function extractImagesFromDefinition(definition) {
  * - Never clears or modifies `records` (draft or pending).
  * - Never deletes old `versions` or `images` still referenced by draft/pending records.
  */
-export async function syncAllProjects(token, { force = false, onProgress = null } = {}) {
+export async function syncAllProjects(connections, { force = false, onProgress = null } = {}) {
     const report = (message, current = 0, total = 0) => {
         if (typeof onProgress === 'function') {
             onProgress({ message, current, total });
         }
     };
 
-    report('Consultando proyectos asignados...', 0, 1);
+    report('Consultando proyectos conectados...', 0, 1);
 
-    const remoteProjects = await fetchAssignedProjects(token);
+    const remoteProjects = [];
+    const errors = [];
+    const connectionList = Array.isArray(connections) ? connections : [];
+
+    for (const connection of connectionList) {
+        if (!connection?.token || !connection?.project_uuid) {
+            continue;
+        }
+
+        try {
+            const projects = await fetchAssignedProjects(connection.token);
+
+            for (const project of projects) {
+                remoteProjects.push({
+                    ...project,
+                    _connection: connection,
+                });
+            }
+        } catch (error) {
+            errors.push({
+                projectUuid: connection.project_uuid,
+                message: error?.message || 'No se pudo sincronizar este proyecto.',
+                status: Number(error?.status || 0),
+            });
+        }
+    }
+
     const protectedVersionKeys = await getProtectedVersionKeys();
     const now = new Date().toISOString();
 
@@ -60,11 +87,15 @@ export async function syncAllProjects(token, { force = false, onProgress = null 
     const existingProjects = await db.projects.toArray();
     const existingByUuid = new Map(existingProjects.map((project) => [project.uuid, project]));
     const remoteUuids = new Set(remoteProjects.map((project) => project.uuid));
+    for (const error of errors) {
+        remoteUuids.add(error.projectUuid);
+    }
 
     const total = remoteProjects.length;
 
     for (let i = 0; i < total; i += 1) {
         const remote = remoteProjects[i];
+        const token = remote._connection.token;
         const existing = existingByUuid.get(remote.uuid);
         const publishedVersion =
             remote.published_version !== null && remote.published_version !== undefined
@@ -149,7 +180,30 @@ export async function syncAllProjects(token, { force = false, onProgress = null 
             image_count: imageCount,
             synced_at: syncedAt,
             assigned: true,
+            device_uuid: remote._connection.device_uuid,
+            device_name: remote._connection.device_name,
         });
+
+        try {
+            const workers = await fetchWorkers(token);
+            await db.transaction('rw', db.workers, async () => {
+                await db.workers.where('project_uuid').equals(remote.uuid).delete();
+                await db.workers.bulkPut(
+                    workers.map((worker) => ({
+                        project_uuid: remote.uuid,
+                        document_number: String(worker.document_number || ''),
+                        name: String(worker.name || ''),
+                        synced_at: now,
+                    }))
+                );
+            });
+        } catch (error) {
+            errors.push({
+                projectUuid: remote.uuid,
+                message: error?.message || 'No se pudo actualizar el catálogo de trabajadores.',
+                status: Number(error?.status || 0),
+            });
+        }
     }
 
     // Mark projects that are no longer assigned (without deleting if they have pending records)
@@ -177,6 +231,7 @@ export async function syncAllProjects(token, { force = false, onProgress = null 
         imagesDownloaded,
         imagesFailed,
         lastUpdatedAt: now,
+        errors,
     };
 }
 

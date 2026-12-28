@@ -41,6 +41,16 @@ class ProjectPolicy
         return $user->hasPermission('forms.manage') && $this->view($user, $project);
     }
 
+    public function manageDevices(User $user, Project $project): bool
+    {
+        return $this->canCoordinate($user, $project, 'projects.update');
+    }
+
+    public function manageWorkers(User $user, Project $project): bool
+    {
+        return $this->canCoordinate($user, $project, 'projects.update');
+    }
+
     public function viewRecords(User $user, Project $project): bool
     {
         if (! $user->hasPermission('records.view')) {

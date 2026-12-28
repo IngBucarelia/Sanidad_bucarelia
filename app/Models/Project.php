@@ -144,6 +144,21 @@ class Project extends Model
         return $this->hasMany(Record::class);
     }
 
+    public function workers(): HasMany
+    {
+        return $this->hasMany(ProjectWorker::class)->orderBy('name');
+    }
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(ProjectDevice::class)->orderByDesc('last_seen_at')->orderBy('name');
+    }
+
+    public function deviceActivations(): HasMany
+    {
+        return $this->hasMany(DeviceActivation::class)->orderByDesc('id');
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isAdmin()) {
