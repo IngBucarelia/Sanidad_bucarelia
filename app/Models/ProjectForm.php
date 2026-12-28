@@ -92,6 +92,8 @@ class ProjectForm extends Model
             ])->save();
             $start->forceFill(['next_screen_id' => $worker->id])->save();
 
+            $this->collapseLegacyIdentityScreens($start, $worker);
+
             $remaining = FormScreen::query()
                 ->where('project_form_id', $this->id)
                 ->whereNull('branch_owner_screen_id')
@@ -110,5 +112,79 @@ class ProjectForm extends Model
 
             return ['start' => $start->fresh(), 'worker' => $worker->fresh()];
         });
+    }
+
+    private function collapseLegacyIdentityScreens(FormScreen $start, FormScreen $worker): void
+    {
+        $duplicates = FormScreen::query()
+            ->where('project_form_id', $this->id)
+            ->whereNotIn('id', [$start->id, $worker->id])
+            ->whereNotNull('source_guid')
+            ->orderBy('sort_order')
+            ->get()
+            ->groupBy(fn (FormScreen $screen): string => $this->identityScreenRole($screen->title));
+
+        $orderedRoles = [
+            'start' => $start,
+            'worker_document' => $worker,
+        ];
+
+        foreach ($orderedRoles as $role => $replacement) {
+            foreach ($duplicates->get($role, collect()) as $duplicate) {
+                if ($role === 'start') {
+                    $worker->forceFill(['next_screen_id' => $duplicate->next_screen_id])->save();
+                } else {
+                    $worker->forceFill(['next_screen_id' => $duplicate->next_screen_id])->save();
+                }
+
+                FormScreen::query()
+                    ->where('project_form_id', $this->id)
+                    ->where('next_screen_id', $duplicate->id)
+                    ->update(['next_screen_id' => $replacement->id]);
+                FormScreenOption::query()
+                    ->whereIn('form_screen_id', function ($query): void {
+                        $query->select('id')
+                            ->from('form_screens')
+                            ->where('project_form_id', $this->id);
+                    })
+                    ->where('target_screen_id', $duplicate->id)
+                    ->update(['target_screen_id' => $replacement->id]);
+                FormScreenButton::query()
+                    ->whereIn('form_screen_id', function ($query): void {
+                        $query->select('id')
+                            ->from('form_screens')
+                            ->where('project_form_id', $this->id);
+                    })
+                    ->where('target_screen_id', $duplicate->id)
+                    ->update(['target_screen_id' => $replacement->id]);
+
+                $duplicate->delete();
+            }
+        }
+
+        $start->forceFill(['next_screen_id' => $worker->id])->save();
+    }
+
+    private function identityScreenRole(string $title): string
+    {
+        $normalized = (string) preg_replace(
+            '/[^a-z0-9]+/',
+            '',
+            mb_strtolower(str_replace(
+                ['á', 'é', 'í', 'ó', 'ú', 'ñ'],
+                ['a', 'e', 'i', 'o', 'u', 'n'],
+                trim($title)
+            ))
+        );
+
+        if ($normalized === 'inicio') {
+            return 'start';
+        }
+
+        if ($normalized === 'trabajador') {
+            return 'worker_document';
+        }
+
+        return '';
     }
 }

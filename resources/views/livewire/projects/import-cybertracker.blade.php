@@ -139,7 +139,11 @@
                 static fn (array $warning): bool => ($warning['code'] ?? '') !== 'unsupported_control'
             ));
             $unsupportedControls = $preview['unsupported_controls'] ?? [];
-            $screens = $preview['screens'] ?? [];
+            $allPreviewScreens = $preview['screens'] ?? [];
+            $screens = array_values(array_filter(
+                $allPreviewScreens,
+                static fn (array $screen): bool => empty($screen['system_equivalent'])
+            ));
         @endphp
 
         <div class="flex flex-wrap items-center gap-2">
@@ -148,6 +152,11 @@
             <x-badge variant="neutral">{{ $stats['options'] ?? 0 }} opciones</x-badge>
             <x-badge variant="accent">{{ $stats['branches'] ?? 0 }} enlaces</x-badge>
             <x-badge variant="primary">{{ $stats['save_buttons'] ?? 0 }} botones de guardar</x-badge>
+            @if (($stats['replaced_system_screens'] ?? 0) > 0)
+                <x-badge variant="accent">
+                    {{ $stats['replaced_system_screens'] }} pantalla(s) reemplazada(s) por Inicio/Cédula
+                </x-badge>
+            @endif
             @if (($stats['return_points'] ?? 0) > 0)
                 <x-badge variant="neutral">{{ $stats['return_points'] }} punto(s) de retorno</x-badge>
             @endif

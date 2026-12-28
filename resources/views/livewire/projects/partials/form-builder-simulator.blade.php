@@ -13,7 +13,7 @@
             <p class="mt-1 text-xs leading-relaxed text-text/55">Recorre el formulario completo sin guardar datos.</p>
         </div>
         <button
-            x-show="currentScreen?.type !== 'save'"
+            x-show="currentScreen?.type !== 'save' && ! (currentScreen?.buttons || []).length"
             type="button"
             x-on:click="restart()"
             class="shrink-0 rounded-full border border-border bg-surface px-2.5 py-1 text-[10px] font-semibold text-primary shadow-soft-sm transition hover:bg-background focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"

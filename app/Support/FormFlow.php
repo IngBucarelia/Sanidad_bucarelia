@@ -492,17 +492,31 @@ class FormFlow
             return $nextAfterInFlow((string) $parentScreen['flowId'], (int) $parentScreen['id'], $guard);
         };
 
-        $edgesForScreen = function (array $definitionScreen, bool $includeSaveButtons = false) use ($nextAfterInFlow, $flowIds, $definition): array {
+        $edgesForScreen = function (
+            array $definitionScreen,
+            bool $includeSaveButtons = false,
+            bool $excludeDuplicateSaveEdges = false
+        ) use ($nextAfterInFlow, $flowIds, $definition): array {
             $edges = [];
             $directNext = isset($definitionScreen['next_screen_id']) && is_numeric($definitionScreen['next_screen_id'])
                 ? (int) $definitionScreen['next_screen_id']
                 : null;
+            $saveTargets = collect($definitionScreen['buttons'] ?? [])
+                ->map(fn (array $button): ?int => isset($button['target_screen_id']) && is_numeric($button['target_screen_id'])
+                    ? (int) $button['target_screen_id']
+                    : null)
+                ->filter()
+                ->all();
             $next = $directNext;
             if ($next === null && ! ($definition['graph_mode'] ?? false)) {
                 $next = $nextAfterInFlow((string) $definitionScreen['flowId'], (int) $definitionScreen['id']);
             }
 
-            if ($next !== null) {
+            if (
+                $next !== null
+                && ! ($excludeDuplicateSaveEdges
+                    && (in_array($next, $saveTargets, true) || $definitionScreen['type'] === FormScreen::TYPE_SAVE))
+            ) {
                 $edges[$next] = true;
             }
 
@@ -588,7 +602,7 @@ class FormFlow
             $definitionScreen = $definitionScreens->get($screenId);
 
             if (is_array($definitionScreen)) {
-                foreach ($edgesForScreen($definitionScreen) as $nextId) {
+                foreach ($edgesForScreen($definitionScreen, false, true) as $nextId) {
                     if (! $definitionScreens->has($nextId)) {
                         continue;
                     }

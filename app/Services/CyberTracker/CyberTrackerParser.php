@@ -41,7 +41,7 @@ class CyberTrackerParser
      *     screens: list<array<string, mixed>>,
      *     warnings: list<array{level: string, screen: string, message: string, code: string}>,
      *     unsupported_controls: list<array{screen: string, guid: string, name: string}>,
-     *     stats: array{screens: int, options: int, branches: int, save_buttons: int, return_points: int, warnings: int, unsupported: int}
+     *     stats: array{screens: int, options: int, branches: int, save_buttons: int, return_points: int, warnings: int, unsupported: int, replaced_system_screens: int}
      * }
      */
     public function parse(string $screensXml, string $elementsXml, string $sourceName = ''): array
@@ -136,6 +136,19 @@ class CyberTrackerParser
         unset($screen);
 
         $startGuid = $rawScreens[0]['guid'];
+        $replacedSystemScreens = 0;
+
+        foreach ($rawScreens as $index => &$screen) {
+            $screen['system_equivalent'] = null;
+            if ($index === 0) {
+                $screen['system_equivalent'] = 'start';
+                $replacedSystemScreens++;
+            } elseif ($this->normalizeComparableTitle($screen['title']) === 'trabajador') {
+                $screen['system_equivalent'] = 'worker_document';
+                $replacedSystemScreens++;
+            }
+        }
+        unset($screen);
 
         // Compute stats
         $optionsCount = 0;
@@ -161,13 +174,14 @@ class CyberTrackerParser
             'warnings' => $warnings,
             'unsupported_controls' => $unsupportedControls,
             'stats' => [
-                'screens' => count($rawScreens),
+                'screens' => count($rawScreens) - $replacedSystemScreens,
                 'options' => $optionsCount,
                 'branches' => $branchesCount,
                 'save_buttons' => $saveButtonsCount,
                 'return_points' => $returnPointsCount,
                 'warnings' => count($warnings),
                 'unsupported' => count($unsupportedControls),
+                'replaced_system_screens' => $replacedSystemScreens,
             ],
         ];
     }
@@ -420,6 +434,18 @@ class CyberTrackerParser
 
         $screens = [];
         $order = 0;
+        $knownScreenGuids = [];
+
+        foreach ($screenNodes as $screenNode) {
+            if (! $screenNode instanceof DOMElement) {
+                continue;
+            }
+
+            $screenGuid = $this->normalizeGuid($this->readNodeValue($screenNode, 'Id'));
+            if ($screenGuid !== null) {
+                $knownScreenGuids[$screenGuid] = true;
+            }
+        }
 
         foreach ($screenNodes as $node) {
             if (! $node instanceof DOMElement) {
@@ -462,6 +488,12 @@ class CyberTrackerParser
             $saveButtons = [];
             $unknownControl = null;
 
+            $screenNextRaw = $this->readNodeValue($node, 'Translate__NextScreenId');
+            $screenSkipRaw = $this->readNodeValue($node, 'Translate__SkipScreenId');
+            $screenNextGuid = $this->resolveTranslatedScreenGuid($screenNextRaw, $knownScreenGuids);
+            $screenSkipGuid = $this->resolveTranslatedScreenGuid($screenSkipRaw, $knownScreenGuids);
+            $nextScreenGuid = $screenNextGuid ?? $screenSkipGuid;
+
             foreach ($controls as $control) {
                 $rawType = $this->readNodeValue($control, 'Type');
                 $typeGuid = $this->normalizeGuid($rawType);
@@ -481,8 +513,8 @@ class CyberTrackerParser
                     $recognizedControls[] = 'navigation';
                     $nextRaw = $this->readNodeValue($control, 'Translate__NextScreenId');
                     $skipRaw = $this->readNodeValue($control, 'Translate__SkipScreenId');
-                    $nextCandidate = $this->normalizeGuid($nextRaw);
-                    $skipCandidate = $this->normalizeGuid($skipRaw);
+                    $nextCandidate = $this->resolveTranslatedScreenGuid($nextRaw, $knownScreenGuids);
+                    $skipCandidate = $this->resolveTranslatedScreenGuid($skipRaw, $knownScreenGuids);
                     if ($nextCandidate !== null && $nextCandidate !== self::ZERO_GUID) {
                         $nextScreenGuid = $nextCandidate;
                     } elseif ($skipCandidate !== null && $skipCandidate !== self::ZERO_GUID) {
@@ -503,7 +535,7 @@ class CyberTrackerParser
                     $recognizedControls[] = 'save';
                     $hasSaveControl = true;
                     $saveRaw = $this->readNodeValue($control, 'Translate__SaveScreenId');
-                    $candidate = $this->normalizeGuid($saveRaw);
+                    $candidate = $this->resolveTranslatedScreenGuid($saveRaw, $knownScreenGuids);
                     if ($candidate !== null && $candidate !== self::ZERO_GUID) {
                         $saveScreenGuid = $candidate;
                     } elseif (preg_replace('/\s+/', '', $saveRaw) !== '' && $candidate === null) {
@@ -543,9 +575,17 @@ class CyberTrackerParser
                         $screenType = FormScreen::TYPE_SINGLE_CHOICE;
                     }
 
-                    $elementGuids = $this->decodeElementsList($this->readNodeValue($control, 'Translate__Elements'));
+                    $rawElements = $this->readNodeValue($control, 'Translate__Elements');
+                    if ($rawElements === '') {
+                        $rawElements = $this->readFirstControlValue($node, $controls, 'Translate__Elements');
+                    }
+
+                    $elementGuids = $this->decodeElementsForKnown($rawElements, $elements);
                     $rawLinks = $this->readNodeValue($control, 'Translate__Links');
-                    $linksMap = $this->decodeLinksMap($rawLinks);
+                    if ($rawLinks === '') {
+                        $rawLinks = $this->readFirstControlValue($node, $controls, 'Translate__Links');
+                    }
+                    $linksMap = $this->decodeLinksForKnown($rawLinks, $elements, $knownScreenGuids);
                     $cleanLinks = (string) preg_replace('/\s+/', '', $rawLinks);
                     $isZeroLinksPayload = $cleanLinks !== '' && trim($cleanLinks, '0') === '';
                     if ($cleanLinks !== '' && ! $isZeroLinksPayload && (strlen($cleanLinks) % 64 !== 0 || $linksMap === [])) {
@@ -739,6 +779,150 @@ class CyberTrackerParser
         return $this->readNodeValue($element, 'Type') !== '';
     }
 
+    /**
+     * @param  list<DOMElement>  $controls
+     */
+    private function readFirstControlValue(DOMElement $screen, array $controls, string $name): string
+    {
+        $value = $this->readNodeValue($screen, $name);
+        if ($value !== '') {
+            return $value;
+        }
+
+        foreach ($controls as $control) {
+            $value = $this->readNodeValue($control, $name);
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  array<string, bool>  $knownScreenGuids
+     */
+    private function resolveTranslatedScreenGuid(string $raw, array $knownScreenGuids): ?string
+    {
+        if (trim($raw) === '') {
+            return null;
+        }
+
+        $clean = strtoupper((string) preg_replace('/[^0-9A-Fa-f]/', '', $raw));
+        if (strlen($clean) !== 32) {
+            return $this->normalizeGuid($raw);
+        }
+
+        $textual = $this->normalizeGuid($raw);
+        $windows = $this->decodeWindowsGuid($raw);
+        $knownMatches = array_values(array_filter(
+            [$textual, $windows],
+            fn (?string $guid): bool => $guid !== null && isset($knownScreenGuids[$guid]) && $guid !== self::ZERO_GUID
+        ));
+        $knownMatches = array_values(array_unique($knownMatches));
+
+        if (count($knownMatches) === 1) {
+            return $knownMatches[0];
+        }
+
+        if ($windows === self::ZERO_GUID && ($textual === self::ZERO_GUID || $textual === null)) {
+            return null;
+        }
+
+        return $windows !== self::ZERO_GUID ? $windows : $textual;
+    }
+
+    /**
+     * @param  array<string, string>  $elements
+     * @return list<string>
+     */
+    private function decodeElementsForKnown(string $rawHex, array $elements): array
+    {
+        $clean = strtoupper((string) preg_replace('/\s+/', '', $rawHex));
+        if ($clean === '') {
+            return [];
+        }
+
+        $result = [];
+        foreach (str_split($clean, 32) as $chunk) {
+            if (strlen($chunk) !== 32) {
+                continue;
+            }
+
+            foreach ([$this->decodeWindowsGuid($chunk), $this->normalizeGuid($chunk)] as $candidate) {
+                if ($candidate !== null && isset($elements[$candidate])) {
+                    $result[] = $candidate;
+                    break;
+                }
+            }
+        }
+
+        return array_values(array_unique($result));
+    }
+
+    /**
+     * @param  array<string, string>  $elements
+     * @param  array<string, bool>  $knownScreenGuids
+     * @return array<string, string>
+     */
+    private function decodeLinksForKnown(string $rawHex, array $elements, array $knownScreenGuids): array
+    {
+        $clean = strtoupper((string) preg_replace('/\s+/', '', $rawHex));
+        if ($clean === '') {
+            return [];
+        }
+
+        $links = [];
+        foreach (str_split($clean, 64) as $chunk) {
+            if (strlen($chunk) !== 64) {
+                continue;
+            }
+
+            $first = $this->guidCandidates(substr($chunk, 0, 32));
+            $second = $this->guidCandidates(substr($chunk, 32, 32));
+            $resolved = [];
+
+            foreach ($first as $elementGuid) {
+                foreach ($second as $screenGuid) {
+                    if (isset($elements[$elementGuid], $knownScreenGuids[$screenGuid])) {
+                        $resolved[] = [$elementGuid, $screenGuid];
+                    }
+                }
+            }
+
+            foreach ($second as $elementGuid) {
+                foreach ($first as $screenGuid) {
+                    if (isset($elements[$elementGuid], $knownScreenGuids[$screenGuid])) {
+                        $resolved[] = [$elementGuid, $screenGuid];
+                    }
+                }
+            }
+
+            $resolved = array_values(array_unique(
+                $resolved,
+                SORT_REGULAR
+            ));
+
+            if (count($resolved) === 1) {
+                [$elementGuid, $screenGuid] = $resolved[0];
+                $links[$elementGuid] = $screenGuid;
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function guidCandidates(string $raw): array
+    {
+        return array_values(array_unique(array_filter([
+            $this->decodeWindowsGuid($raw),
+            $this->normalizeGuid($raw),
+        ], fn (?string $guid): bool => $guid !== null && $guid !== self::ZERO_GUID)));
+    }
+
     private function normalizeControlGuid(DOMElement $control): ?string
     {
         foreach (['Id', 'GUID', 'Guid', 'ElementId', 'Translate__ElementId'] as $name) {
@@ -796,5 +980,17 @@ class CyberTrackerParser
         }
 
         return mb_substr($base, 0, 120);
+    }
+
+    private function normalizeComparableTitle(string $value): string
+    {
+        $value = trim(mb_strtolower($value));
+        $value = str_replace(
+            ['á', 'é', 'í', 'ó', 'ú', 'ñ'],
+            ['a', 'e', 'i', 'o', 'u', 'n'],
+            $value
+        );
+
+        return (string) preg_replace('/[^a-z0-9]+/', '', $value);
     }
 }

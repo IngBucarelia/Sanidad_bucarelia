@@ -1407,7 +1407,7 @@ onBeforeUnmount(() => {
                 </button>
 
                 <button
-                    v-else-if="currentScreen?.type !== 'save'"
+                    v-else-if="currentScreen?.type !== 'save' && !currentScreen?.buttons?.length"
                     type="button"
                     class="min-h-[56px] flex-1 rounded-2xl bg-primary px-6 py-3.5 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     @click="goNext"

@@ -50,6 +50,7 @@ class ImportCyberTrackerProject
             $screensByGuid = [];
             $optionsByGuid = [];
             $order = 2;
+            $systemScreens = [];
 
             foreach ($rawScreens as $raw) {
                 $guid = (string) ($raw['guid'] ?? '');
@@ -57,20 +58,22 @@ class ImportCyberTrackerProject
                     continue;
                 }
 
-                $screen = null;
-                if ($guid === $sourceRootGuid && ($raw['type'] ?? '') === FormScreen::TYPE_START) {
+                $systemEquivalent = (string) ($raw['system_equivalent'] ?? '');
+                if ($systemEquivalent === 'start') {
                     $screen = $start;
-                    $screen->fill($this->screenAttributes($raw, 0));
-                    $screen->type = FormScreen::TYPE_START;
-                    $screen->is_required = false;
-                    $screen->is_return_point = false;
-                    $screen->next_screen_id = $worker->id;
-                    $screen->save();
+                    $systemScreens['start'] = $raw;
+                } elseif ($systemEquivalent === 'worker_document') {
+                    $screen = $worker;
+                    $systemScreens['worker_document'] = $raw;
                 } else {
                     $screen = $form->screens()->create($this->screenAttributes($raw, $order++));
                 }
 
                 $screensByGuid[$guid] = $screen;
+
+                if ($systemEquivalent !== '') {
+                    continue;
+                }
 
                 foreach (is_array($raw['options'] ?? null) ? $raw['options'] : [] as $optionIndex => $rawOption) {
                     $option = $screen->options()->create([
@@ -90,13 +93,21 @@ class ImportCyberTrackerProject
                     continue;
                 }
 
-                if ($screen->isStart()) {
+                $systemEquivalent = (string) ($raw['system_equivalent'] ?? '');
+                if ($systemEquivalent === 'start') {
                     $screen->next_screen_id = $worker->id;
+                } elseif ($systemEquivalent === 'worker_document') {
+                    $target = $this->screenTarget($screensByGuid, (string) ($raw['next_screen_guid'] ?? ''));
+                    $screen->next_screen_id = $target?->id;
                 } else {
                     $target = $this->screenTarget($screensByGuid, (string) ($raw['next_screen_guid'] ?? ''));
                     $screen->next_screen_id = $target?->id;
                 }
                 $screen->save();
+
+                if ($systemEquivalent !== '') {
+                    continue;
+                }
 
                 foreach (is_array($raw['options'] ?? null) ? $raw['options'] : [] as $optionIndex => $rawOption) {
                     $key = $guid.'|'.(string) ($rawOption['guid'] ?? $optionIndex);
@@ -123,16 +134,13 @@ class ImportCyberTrackerProject
                 }
             }
 
-            $rootScreen = $screensByGuid[$sourceRootGuid] ?? null;
-            if ($rootScreen instanceof FormScreen) {
-                $worker->next_screen_id = $rootScreen->id;
+            if (! isset($systemScreens['worker_document'])) {
+                $rootTargetGuid = (string) ($systemScreens['start']['next_screen_guid'] ?? '');
+                $rootTarget = $this->screenTarget($screensByGuid, $rootTargetGuid);
+                $worker->next_screen_id = $rootTarget !== null && $rootTarget->id !== $worker->id
+                    ? $rootTarget->id
+                    : null;
                 $worker->save();
-
-                if ($rootScreen->id === $start->id) {
-                    $rootTarget = $this->screenTarget($screensByGuid, (string) ($sourceRoot['next_screen_guid'] ?? ''));
-                    $worker->next_screen_id = $rootTarget?->id;
-                    $worker->save();
-                }
             }
 
             return $project;

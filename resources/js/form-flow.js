@@ -159,7 +159,7 @@ function definitionUsesGraph(normalized) {
     );
 }
 
-function edgesForScreen(normalized, screen, { includeSaveButtons = false } = {}) {
+function edgesForScreen(normalized, screen, { includeSaveButtons = false, excludeDuplicateSaveEdges = false } = {}) {
     const edges = new Set();
     const directNext = Number(screen.next_screen_id);
     const nextId = Number.isInteger(directNext) && normalized.screensById[directNext]
@@ -175,7 +175,19 @@ function edgesForScreen(normalized, screen, { includeSaveButtons = false } = {})
               new Set(),
           );
 
-    if (nextId !== null) {
+    const saveTargets = new Set(
+        screen.buttons
+            .map((button) => Number(button?.target_screen_id))
+            .filter((target) => Number.isInteger(target))
+    );
+
+    if (
+        nextId !== null
+        && !(
+            excludeDuplicateSaveEdges
+            && (saveTargets.has(nextId) || screen.type === 'save')
+        )
+    ) {
         edges.add(nextId);
     }
 
@@ -282,7 +294,7 @@ export function analyzeFormFlow(definition) {
         const screen = normalized.screensById[screenId];
 
         if (screen) {
-            edgesForScreen(normalized, screen).forEach((nextId) => {
+            edgesForScreen(normalized, screen, { excludeDuplicateSaveEdges: true }).forEach((nextId) => {
                 if (!normalized.screensById[nextId]) {
                     return;
                 }
