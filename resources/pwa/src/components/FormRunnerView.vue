@@ -186,6 +186,7 @@ function getCapturedPhotoUrl(photo) {
 function syncFromRunner() {
     currentScreen.value = runner.getCurrentScreen();
     answers.value = clonePlain(runner.answers);
+    ensureQuantityAnswers();
     completed.value = runner.completed;
     historyLength.value = runner.history.length;
     visitedReturnPoints.value = runner.getVisitedReturnPoints().map((screen) => ({
@@ -193,6 +194,53 @@ function syncFromRunner() {
         title: String(screen.title || '').trim() !== '' ? screen.title : 'Sin título',
     }));
     visitedCount.value = runner.visitedScreenIds.length;
+}
+
+function ensureQuantityAnswers() {
+    const screen = currentScreen.value;
+    if (!screen || screen.type !== 'list_with_quantities') {
+        return;
+    }
+
+    const existing = answers.value[screen.id];
+    const map = existing && typeof existing === 'object' && !Array.isArray(existing)
+        ? { ...existing }
+        : {};
+
+    for (const option of screen.options || []) {
+        const key = String(option.key);
+        if (map[key] === undefined || map[key] === null || map[key] === '') {
+            map[key] = 0;
+        }
+    }
+
+    answers.value = { ...answers.value, [screen.id]: map };
+}
+
+function quantityValue(optionKey) {
+    const screen = currentScreen.value;
+    if (!screen) return 0;
+
+    const map = answers.value[screen.id];
+    if (!map || typeof map !== 'object' || Array.isArray(map)) {
+        return 0;
+    }
+
+    const value = map[optionKey];
+    return value === undefined || value === null ? 0 : value;
+}
+
+function setQuantity(optionKey, rawValue) {
+    if (!currentScreen.value) return;
+
+    const screenId = currentScreen.value.id;
+    const existing = answers.value[screenId];
+    const map = existing && typeof existing === 'object' && !Array.isArray(existing)
+        ? { ...existing }
+        : {};
+    map[optionKey] = rawValue;
+    answers.value = { ...answers.value, [screenId]: map };
+    validationError.value = '';
 }
 
 const progressPercent = computed(() => {
@@ -491,6 +539,51 @@ function validateCurrent() {
             validationError.value = 'Selecciona al menos una opción para continuar.';
             return false;
         }
+        return true;
+    }
+
+    if (screen.type === 'list_with_quantities') {
+        if (value !== undefined && value !== null && (typeof value !== 'object' || Array.isArray(value))) {
+            validationError.value = 'Las cantidades no son válidas.';
+            return false;
+        }
+
+        const normalized = {};
+        let hasPositive = false;
+
+        for (const option of screen.options || []) {
+            const raw = value && value[option.key] !== undefined && value[option.key] !== null
+                ? String(value[option.key]).trim()
+                : '';
+
+            if (raw === '') {
+                normalized[option.key] = 0;
+                continue;
+            }
+
+            if (!/^\d+$/.test(raw)) {
+                validationError.value = `Escribe una cantidad entera mayor o igual a 0 para «${option.label}».`;
+                return false;
+            }
+
+            const quantity = Number(raw);
+            if (!Number.isSafeInteger(quantity) || quantity < 0) {
+                validationError.value = `Escribe una cantidad entera mayor o igual a 0 para «${option.label}».`;
+                return false;
+            }
+
+            normalized[option.key] = quantity;
+            if (quantity > 0) {
+                hasPositive = true;
+            }
+        }
+
+        if (screen.is_required && !hasPositive) {
+            validationError.value = 'Escribe al menos una cantidad mayor a 0 para continuar.';
+            return false;
+        }
+
+        answers.value = { ...answers.value, [screen.id]: normalized };
         return true;
     }
 
@@ -961,6 +1054,53 @@ onBeforeUnmount(() => {
                                 ✓
                             </span>
                         </button>
+                    </div>
+
+                    <!-- List with quantities -->
+                    <div v-else-if="currentScreen.type === 'list_with_quantities'" class="mt-5 space-y-3">
+                        <p
+                            v-if="!currentScreen.options || currentScreen.options.length === 0"
+                            class="rounded-2xl border-2 border-dashed border-border bg-background/40 px-4 py-6 text-center text-sm font-medium text-text/65"
+                        >
+                            Esta pantalla no tiene opciones para responder.
+                        </p>
+
+                        <div
+                            v-for="option in currentScreen.options"
+                            :key="option.key"
+                            class="flex items-center gap-3 rounded-2xl border-2 border-border bg-surface p-4"
+                        >
+                            <img
+                                v-if="getOptionImageUrl(option)"
+                                :src="getOptionImageUrl(option)"
+                                :alt="option.label || 'Opción'"
+                                class="h-14 w-14 shrink-0 rounded-xl border border-border object-cover"
+                            />
+                            <span
+                                v-else-if="option.icon"
+                                class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-background text-2xl"
+                                aria-hidden="true"
+                            >
+                                {{ iconSymbol(option.icon) }}
+                            </span>
+
+                            <span class="min-w-0 flex-1 text-base font-bold leading-snug text-text">
+                                {{ option.label }}
+                            </span>
+
+                            <label class="shrink-0">
+                                <span class="sr-only">Cantidad para {{ option.label }}</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    inputmode="numeric"
+                                    :value="quantityValue(option.key)"
+                                    class="min-h-[52px] w-24 rounded-2xl border-2 border-border bg-surface px-3 py-2 text-right text-lg font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                                    @input="setQuantity(option.key, $event.target.value)"
+                                />
+                            </label>
+                        </div>
                     </div>
 
                     <!-- Number input -->

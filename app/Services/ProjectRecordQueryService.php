@@ -179,7 +179,9 @@ class ProjectRecordQueryService
             $label = $screen['title'] ?? "Pantalla #{$screenId}";
             $options = $screen['options'] ?? [];
 
-            if (is_array($rawValue)) {
+            if (($screen['type'] ?? '') === 'list_with_quantities') {
+                $value = $this->formatQuantityAnswer($rawValue, $options);
+            } elseif (is_array($rawValue)) {
                 $value = implode(', ', array_map(
                     fn ($item): string => $options[(string) $item] ?? (string) $item,
                     $rawValue
@@ -198,6 +200,65 @@ class ProjectRecordQueryService
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, string>  $options
+     */
+    private function formatQuantityAnswer(mixed $rawValue, array $options): string
+    {
+        if (! is_array($rawValue)) {
+            return '—';
+        }
+
+        $parts = [];
+        $seen = [];
+
+        foreach ($options as $key => $label) {
+            $key = (string) $key;
+
+            if (array_key_exists($key, $rawValue)) {
+                $seen[$key] = true;
+                $quantity = $this->normalizeQuantity($rawValue[$key]);
+
+                if ($quantity !== null && $quantity > 0) {
+                    $parts[] = $label.': '.$quantity;
+                }
+            }
+        }
+
+        foreach ($rawValue as $key => $rawQuantity) {
+            $key = (string) $key;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $quantity = $this->normalizeQuantity($rawQuantity);
+
+            if ($quantity !== null && $quantity > 0) {
+                $parts[] = $key.': '.$quantity;
+            }
+        }
+
+        return $parts !== [] ? implode(', ', $parts) : '—';
+    }
+
+    private function normalizeQuantity(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value >= 0 ? $value : null;
+        }
+
+        if (is_float($value)) {
+            return is_finite($value) && $value >= 0 && floor($value) === $value ? (int) $value : null;
+        }
+
+        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
+            return (int) trim($value);
+        }
+
+        return null;
     }
 
     /**

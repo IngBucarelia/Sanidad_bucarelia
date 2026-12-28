@@ -270,7 +270,7 @@ class FormBuilder extends Component
         $form = $this->loadFormFor($project);
         $screen = $form->screens()->whereKey($this->selectedScreenId)->first();
 
-        if ($screen === null || ! $screen->isChoice()) {
+        if ($screen === null || ! $screen->isChoice() || $screen->isListWithQuantities()) {
             return;
         }
 
@@ -427,6 +427,7 @@ class FormBuilder extends Component
             $title = match ($type) {
                 FormScreen::TYPE_SINGLE_CHOICE => 'Elige una opción',
                 FormScreen::TYPE_MULTIPLE_CHOICE => 'Selecciona las opciones',
+                FormScreen::TYPE_LIST_WITH_QUANTITIES => 'Escribe las cantidades',
                 FormScreen::TYPE_NUMBER => 'Escribe un número',
                 FormScreen::TYPE_TEXT => 'Escribe tu respuesta',
                 FormScreen::TYPE_DATE => 'Selecciona una fecha',
@@ -452,7 +453,7 @@ class FormBuilder extends Component
                 'sort_order' => $nextOrder,
             ]);
 
-            if (in_array($type, [FormScreen::TYPE_SINGLE_CHOICE, FormScreen::TYPE_MULTIPLE_CHOICE], true)) {
+            if (in_array($type, [FormScreen::TYPE_SINGLE_CHOICE, FormScreen::TYPE_MULTIPLE_CHOICE, FormScreen::TYPE_LIST_WITH_QUANTITIES], true)) {
                 foreach (['Opción 1', 'Opción 2'] as $index => $label) {
                     $screen->options()->create([
                         'label' => $label,
@@ -822,7 +823,7 @@ class FormBuilder extends Component
         $previewDisplay = FormScreen::DISPLAY_TEXT_ONLY;
 
         if ($selectedScreen instanceof FormScreen && $selectedScreen->isChoice()) {
-            $previewDisplay = $catalogId !== null
+            $previewDisplay = $catalogId !== null || $selectedScreen->isListWithQuantities()
                 ? FormScreen::DISPLAY_TEXT_ONLY
                 : (array_key_exists($this->optionsDisplay, FormScreen::DISPLAY_OPTIONS)
                     ? $this->optionsDisplay
@@ -945,7 +946,7 @@ class FormBuilder extends Component
             $optionsDisplay = FormScreen::DISPLAY_TEXT_ONLY;
         }
 
-        if ($catalogId !== null) {
+        if ($catalogId !== null || $screen->isListWithQuantities()) {
             $optionsDisplay = FormScreen::DISPLAY_TEXT_ONLY;
         }
 

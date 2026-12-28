@@ -262,7 +262,11 @@ export function analyzeFormFlow(definition) {
     });
 
     allScreens.forEach((screen) => {
-        if (screen.type !== 'single_choice' && screen.type !== 'multiple_choice') {
+        if (
+            screen.type !== 'single_choice'
+            && screen.type !== 'multiple_choice'
+            && screen.type !== 'list_with_quantities'
+        ) {
             return;
         }
 

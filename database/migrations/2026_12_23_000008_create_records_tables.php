@@ -28,7 +28,7 @@ return new class extends Migration
             $table->string('gps_flag', 20)->default('missing');
             $table->timestamp('gps_captured_at')->nullable();
             $table->timestamp('captured_at')->nullable();
-            $table->timestamp('synced_at');
+            $table->timestamp('synced_at')->nullable(); // <-- Cambio aplicado aquí
             $table->timestamps();
 
             $table->index(['project_id', 'version_number']);

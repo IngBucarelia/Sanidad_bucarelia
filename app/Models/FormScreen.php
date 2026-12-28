@@ -14,6 +14,8 @@ class FormScreen extends Model
 
     public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
 
+    public const TYPE_LIST_WITH_QUANTITIES = 'list_with_quantities';
+
     public const TYPE_NUMBER = 'number';
 
     public const TYPE_TEXT = 'text';
@@ -35,6 +37,7 @@ class FormScreen extends Model
         self::TYPE_START => 'Inicio',
         self::TYPE_SINGLE_CHOICE => 'Selección única',
         self::TYPE_MULTIPLE_CHOICE => 'Selección múltiple',
+        self::TYPE_LIST_WITH_QUANTITIES => 'Lista con cantidades',
         self::TYPE_NUMBER => 'Número',
         self::TYPE_TEXT => 'Texto o nota',
         self::TYPE_DATE => 'Fecha',
@@ -48,6 +51,7 @@ class FormScreen extends Model
         self::TYPE_START => 'Mensaje inicial del formulario.',
         self::TYPE_SINGLE_CHOICE => 'La persona elige una sola opción.',
         self::TYPE_MULTIPLE_CHOICE => 'La persona puede marcar varias opciones.',
+        self::TYPE_LIST_WITH_QUANTITIES => 'Varias opciones en una pantalla, cada una con una cantidad entera (mínimo 0).',
         self::TYPE_NUMBER => 'Respuesta numérica con mínimo o máximo opcional.',
         self::TYPE_TEXT => 'Respuesta libre o una nota.',
         self::TYPE_DATE => 'Selección de una fecha.',
@@ -60,6 +64,7 @@ class FormScreen extends Model
     public const ADDABLE_TYPE_OPTIONS = [
         self::TYPE_SINGLE_CHOICE => 'Selección única',
         self::TYPE_MULTIPLE_CHOICE => 'Selección múltiple',
+        self::TYPE_LIST_WITH_QUANTITIES => 'Lista con cantidades',
         self::TYPE_NUMBER => 'Número',
         self::TYPE_TEXT => 'Texto o nota',
         self::TYPE_DATE => 'Fecha',
@@ -175,12 +180,17 @@ class FormScreen extends Model
 
     public function isChoice(): bool
     {
-        return in_array($this->type, [self::TYPE_SINGLE_CHOICE, self::TYPE_MULTIPLE_CHOICE], true);
+        return in_array($this->type, [self::TYPE_SINGLE_CHOICE, self::TYPE_MULTIPLE_CHOICE, self::TYPE_LIST_WITH_QUANTITIES], true);
     }
 
     public function isSingleChoice(): bool
     {
         return $this->type === self::TYPE_SINGLE_CHOICE;
+    }
+
+    public function isListWithQuantities(): bool
+    {
+        return $this->type === self::TYPE_LIST_WITH_QUANTITIES;
     }
 
     public function isReturnPoint(): bool

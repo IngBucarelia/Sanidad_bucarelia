@@ -165,6 +165,62 @@
                                 </div>
                             </template>
 
+                            <template x-if="currentScreen.type === 'list_with_quantities'">
+                                <div>
+                                    <p
+                                        x-show="currentScreen.catalog_id !== null && currentScreen.catalog_id !== undefined"
+                                        class="mb-2 text-[10px] font-medium text-text/45"
+                                        x-text="'Opciones de la lista' + (currentScreen.catalog_name ? ' «' + currentScreen.catalog_name + '»' : '')"
+                                    ></p>
+
+                                    <template x-if="currentScreen.options.length === 0">
+                                        <div class="rounded-2xl border border-dashed border-border bg-background/40 px-4 py-6 text-center text-xs leading-relaxed text-text/55">
+                                            Esta pantalla no tiene opciones para responder.
+                                        </div>
+                                    </template>
+
+                                    <div class="space-y-2">
+                                        <template x-for="option in currentScreen.options" :key="option.key">
+                                            <div class="flex items-center gap-2.5 rounded-2xl border-2 border-border bg-surface p-2.5">
+                                                <template x-if="option.image_url || option.icon">
+                                                    <span class="shrink-0">
+                                                        <template x-if="option.image_url">
+                                                            <img
+                                                                x-bind:src="option.image_url"
+                                                                alt=""
+                                                                class="h-10 w-10 rounded-xl object-cover"
+                                                            >
+                                                        </template>
+                                                        <template x-if="! option.image_url">
+                                                            <span
+                                                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-background text-lg text-primary"
+                                                                aria-hidden="true"
+                                                                x-text="iconSymbol(option.icon)"
+                                                            ></span>
+                                                        </template>
+                                                    </span>
+                                                </template>
+
+                                                <span class="min-w-0 flex-1 break-words text-sm font-medium text-text" x-text="option.label"></span>
+
+                                                <label class="shrink-0">
+                                                    <span class="sr-only" x-text="'Cantidad para ' + option.label"></span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="1"
+                                                        inputmode="numeric"
+                                                        x-bind:value="quantityValue(option.key)"
+                                                        x-on:input="setQuantity(option.key, $event.target.value)"
+                                                        class="w-20 rounded-2xl border border-border bg-surface px-3 py-2 text-right text-sm font-semibold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                                    >
+                                                </label>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+
                             <template x-if="currentScreen.type === 'number'">
                                 <div>
                                     <label x-bind:for="'sim-number-' + currentScreen.id" class="sr-only">Respuesta numérica</label>

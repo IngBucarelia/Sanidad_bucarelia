@@ -121,7 +121,32 @@ async function openDetail(record) {
         const label = screen?.title || `Pantalla #${screenId}`;
         let displayValue = rawValue;
 
-        if (screen?.options && Array.isArray(screen.options)) {
+        if (screen?.type === 'list_with_quantities') {
+            const optionMap = new Map((Array.isArray(screen.options) ? screen.options : []).map((opt) => [String(opt.key), opt.label]));
+            const quantityMap = rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue) ? rawValue : {};
+            const parts = [];
+            const seen = new Set();
+
+            for (const [key, optLabel] of optionMap.entries()) {
+                if (Object.prototype.hasOwnProperty.call(quantityMap, key)) {
+                    const quantity = Number(quantityMap[key]);
+                    if (Number.isInteger(quantity) && quantity > 0) {
+                        parts.push(`${optLabel || key}: ${quantity}`);
+                    }
+                    seen.add(key);
+                }
+            }
+
+            for (const [key, rawQuantity] of Object.entries(quantityMap)) {
+                if (seen.has(key)) continue;
+                const quantity = Number(rawQuantity);
+                if (Number.isInteger(quantity) && quantity > 0) {
+                    parts.push(`${key}: ${quantity}`);
+                }
+            }
+
+            displayValue = parts.length > 0 ? parts.join(', ') : '—';
+        } else if (screen?.options && Array.isArray(screen.options)) {
             const optionMap = new Map(screen.options.map((opt) => [String(opt.key), opt.label]));
             if (Array.isArray(rawValue)) {
                 displayValue = rawValue.map((v) => optionMap.get(String(v)) || v).join(', ');

@@ -143,6 +143,12 @@
             @endphp
 
             <div class="space-y-4 rounded-2xl border border-border bg-background/30 p-4">
+                @if ($preview['type'] === \App\Models\FormScreen::TYPE_LIST_WITH_QUANTITIES)
+                    <div class="rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-text/70">
+                        En esta pantalla la persona verá todas las opciones con un campo numérico entero (mínimo 0).
+                    </div>
+                @endif
+
                 <x-select
                     id="screen-catalog"
                     name="catalogId"
@@ -198,6 +204,7 @@
                         @endif
                     </div>
                 @else
+                    @if ($preview['type'] !== \App\Models\FormScreen::TYPE_LIST_WITH_QUANTITIES)
                     <div>
                         <p class="text-sm font-medium text-text">Vista de las opciones</p>
                         <p class="mt-1 text-xs leading-relaxed text-text/55">Así se verán las opciones en el celular.</p>
@@ -226,6 +233,7 @@
                             <p class="mt-2 text-sm text-danger" role="alert">{{ $message }}</p>
                         @enderror
                     </div>
+                    @endif
 
                     <div>
                         <div class="flex flex-wrap items-center justify-between gap-2">

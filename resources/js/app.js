@@ -66,6 +66,7 @@ const registerFormFlowSimulator = (Alpine) => {
             this.currentScreenId = this.runner.currentScreenId;
             this.currentScreen = this.runner.getCurrentScreen();
             this.answers = cloneAnswers(this.runner.answers);
+            this.ensureQuantityAnswers();
             this.completed = this.runner.completed;
             this.historyLength = this.runner.history.length;
             this.visitedReturnPoints = this.runner.getVisitedReturnPoints().map((screen) => ({
@@ -73,6 +74,59 @@ const registerFormFlowSimulator = (Alpine) => {
                 title: String(screen.title || '').trim() !== '' ? screen.title : 'Sin título',
             }));
             this.visitedCount = this.runner.visitedScreenIds.length;
+        },
+
+        ensureQuantityAnswers() {
+            if (! this.currentScreen || this.currentScreen.type !== 'list_with_quantities') {
+                return;
+            }
+
+            const screenId = this.currentScreen.id;
+            const existing = this.answers[screenId];
+            const map = existing && typeof existing === 'object' && ! Array.isArray(existing)
+                ? { ...existing }
+                : {};
+
+            (this.currentScreen.options || []).forEach((option) => {
+                const key = String(option.key);
+
+                if (map[key] === undefined || map[key] === null || map[key] === '') {
+                    map[key] = 0;
+                }
+            });
+
+            this.answers = { ...this.answers, [screenId]: map };
+        },
+
+        quantityValue(optionKey) {
+            if (! this.currentScreen) {
+                return 0;
+            }
+
+            const map = this.answers[this.currentScreen.id];
+
+            if (! map || typeof map !== 'object' || Array.isArray(map)) {
+                return 0;
+            }
+
+            const value = map[optionKey];
+
+            return value === undefined || value === null ? 0 : value;
+        },
+
+        setQuantity(optionKey, rawValue) {
+            if (! this.currentScreen) {
+                return;
+            }
+
+            const screenId = this.currentScreen.id;
+            const existing = this.answers[screenId];
+            const map = existing && typeof existing === 'object' && ! Array.isArray(existing)
+                ? { ...existing }
+                : {};
+            map[optionKey] = rawValue;
+            this.answers = { ...this.answers, [screenId]: map };
+            this.validationError = '';
         },
 
         isChosen(key) {
@@ -236,6 +290,50 @@ const registerFormFlowSimulator = (Alpine) => {
                 if (screen.is_required && selected.length === 0) {
                     return this.fail('Selecciona al menos una opción para continuar.');
                 }
+
+                return true;
+            }
+
+            if (screen.type === 'list_with_quantities') {
+                if (value !== undefined && value !== null && (typeof value !== 'object' || Array.isArray(value))) {
+                    return this.fail('Las cantidades no son válidas.');
+                }
+
+                const normalized = {};
+                let hasPositive = false;
+
+                for (const option of screen.options || []) {
+                    const raw = value && value[option.key] !== undefined && value[option.key] !== null
+                        ? String(value[option.key]).trim()
+                        : '';
+
+                    if (raw === '') {
+                        normalized[option.key] = 0;
+                        continue;
+                    }
+
+                    if (! /^\d+$/.test(raw)) {
+                        return this.fail(`Escribe una cantidad entera mayor o igual a 0 para «${option.label}».`);
+                    }
+
+                    const quantity = Number(raw);
+
+                    if (! Number.isSafeInteger(quantity) || quantity < 0) {
+                        return this.fail(`Escribe una cantidad entera mayor o igual a 0 para «${option.label}».`);
+                    }
+
+                    normalized[option.key] = quantity;
+
+                    if (quantity > 0) {
+                        hasPositive = true;
+                    }
+                }
+
+                if (screen.is_required && ! hasPositive) {
+                    return this.fail('Escribe al menos una cantidad mayor a 0 para continuar.');
+                }
+
+                this.answers = { ...this.answers, [screen.id]: normalized };
 
                 return true;
             }

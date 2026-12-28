@@ -92,6 +92,32 @@ class RecordUploadValidator
                         break;
                     }
                 }
+            } elseif ($type === 'list_with_quantities') {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                if (! is_array($value)) {
+                    $errors["answers.{$screenId}"] = ["Las cantidades en «{$title}» deben ser una lista por opción."];
+                    continue;
+                }
+                $validKeys = array_map(fn (array $opt): string => (string) ($opt['key'] ?? ''), $screen['options']);
+                $hasInvalidKey = false;
+                $hasInvalidQuantity = false;
+                foreach ($value as $optionKey => $rawQuantity) {
+                    if (! in_array((string) $optionKey, $validKeys, true)) {
+                        $hasInvalidKey = true;
+                        break;
+                    }
+                    if ($this->nonNegativeInteger($rawQuantity) === null) {
+                        $hasInvalidQuantity = true;
+                        break;
+                    }
+                }
+                if ($hasInvalidKey) {
+                    $errors["answers.{$screenId}"] = ["Una opción de «{$title}» no es válida para la versión v{$version->number}."];
+                } elseif ($hasInvalidQuantity) {
+                    $errors["answers.{$screenId}"] = ["Las cantidades en «{$title}» deben ser números enteros mayores o iguales a 0."];
+                }
             } elseif ($type === 'number') {
                 if ($value === null || trim((string) $value) === '') {
                     continue;
@@ -156,6 +182,7 @@ class RecordUploadValidator
                 $isMissing = match ($type) {
                     'single_choice' => $value === null || $value === '',
                     'multiple_choice' => ! is_array($value) || count($value) === 0,
+                    'list_with_quantities' => ! $this->hasPositiveQuantity($value),
                     'number', 'text', 'date' => $value === null || trim((string) $value) === '',
                     'photo' => ($photosPerScreen[$cursor] ?? 0) < 1,
                     default => false,
@@ -190,6 +217,52 @@ class RecordUploadValidator
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    private function nonNegativeInteger(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value >= 0 ? $value : null;
+        }
+
+        if (is_float($value)) {
+            if (! is_finite($value) || $value < 0 || floor($value) !== $value || $value > PHP_INT_MAX) {
+                return null;
+            }
+
+            return (int) $value;
+        }
+
+        if (is_string($value)) {
+            $trimmed = trim($value);
+
+            if ($trimmed === '' || preg_match('/^\d+$/', $trimmed) !== 1) {
+                return null;
+            }
+
+            $integer = filter_var($trimmed, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+
+            return $integer === false ? null : $integer;
+        }
+
+        return null;
+    }
+
+    private function hasPositiveQuantity(mixed $value): bool
+    {
+        if (! is_array($value)) {
+            return false;
+        }
+
+        foreach ($value as $rawQuantity) {
+            $quantity = $this->nonNegativeInteger($rawQuantity);
+
+            if ($quantity !== null && $quantity > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
