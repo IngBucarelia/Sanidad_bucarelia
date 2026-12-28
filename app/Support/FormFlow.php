@@ -24,7 +24,7 @@ class FormFlow
     {
         $screens = FormScreen::query()
             ->where('project_form_id', $form->id)
-            ->with(['options', 'catalog.items'])
+            ->with(['options.target', 'buttons.target', 'catalog.items'])
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
@@ -64,6 +64,10 @@ class FormFlow
         $mainScreens = $flowScreens->get('main', collect());
         $startScreen = $mainScreens->firstWhere('type', FormScreen::TYPE_START) ?? $mainScreens->first();
         $definitionScreens = [];
+        $graphMode = $screens->contains(fn (FormScreen $screen): bool => $screen->source_guid !== null
+            || (! $screen->isStart() && $screen->next_screen_id !== null)
+            || $screen->buttons->isNotEmpty()
+            || $screen->options->contains(fn (FormScreenOption $option): bool => $option->target_screen_id !== null));
 
         foreach ($screens as $screen) {
             $definitionScreens[] = [
@@ -71,8 +75,12 @@ class FormFlow
                 'flowId' => $screen->flowKey(),
                 'order' => (int) $screen->sort_order,
                 'type' => (string) $screen->type,
+                'source_type' => $screen->source_type,
+                'source_guid' => $screen->source_guid,
+                'source_metadata' => $screen->source_metadata ?? [],
                 'title' => (string) $screen->title,
                 'help' => (string) ($screen->help_text ?? ''),
+                'next_screen_id' => $screen->next_screen_id !== null ? (int) $screen->next_screen_id : null,
                 'is_required' => (bool) $screen->is_required,
                 'is_return_point' => $screen->isReturnPoint(),
                 'options_display' => array_key_exists((string) $screen->options_display, FormScreen::DISPLAY_OPTIONS)
@@ -91,12 +99,22 @@ class FormFlow
                     'image_url' => $descriptor['image_url'],
                     'branch_flow_id' => $descriptor['branch_flow_id'],
                     'branch_screens_count' => $descriptor['branch_screens']->count(),
+                    'target_screen_id' => $descriptor['target_screen_id'],
                 ], $descriptorsByScreen[$screen->id]),
+                'buttons' => $screen->buttons->map(fn ($button): array => [
+                    'id' => (int) $button->id,
+                    'label' => (string) $button->label,
+                    'color' => $button->color,
+                    'target_screen_id' => $button->target_screen_id !== null ? (int) $button->target_screen_id : null,
+                    'source_type' => $button->source_type,
+                    'source_guid' => $button->source_guid,
+                ])->all(),
             ];
         }
 
         $definition = [
-            'version' => 1,
+            'version' => 2,
+            'graph_mode' => $graphMode,
             'startScreenId' => $startScreen !== null ? (int) $startScreen->id : null,
             'screens' => $definitionScreens,
         ];
@@ -104,16 +122,75 @@ class FormFlow
         $visited = [];
         $tree = [];
         $rows = [];
-        $this->appendFlowNodes(
-            $mainScreens,
-            $descriptorsByScreen,
-            $flowScreens,
-            0,
-            null,
-            $visited,
-            $tree,
-            $rows,
-        );
+        if ($graphMode) {
+            $screenMap = $screens->keyBy('id');
+
+            foreach ($screens as $screen) {
+                $edges = [];
+                if ($screen->next_screen_id !== null && $screenMap->has($screen->next_screen_id)) {
+                    $edges[] = [
+                        'kind' => 'screen',
+                        'label' => 'Siguiente',
+                        'target_id' => (int) $screen->next_screen_id,
+                        'target' => (string) $screenMap->get($screen->next_screen_id)->title,
+                    ];
+                }
+                foreach ($screen->options as $option) {
+                    if ($option->target_screen_id !== null && $screenMap->has($option->target_screen_id)) {
+                        $edges[] = [
+                            'kind' => 'option',
+                            'label' => (string) $option->label,
+                            'target_id' => (int) $option->target_screen_id,
+                            'target' => (string) $screenMap->get($option->target_screen_id)->title,
+                        ];
+                    }
+                }
+                foreach ($screen->buttons as $button) {
+                    $edges[] = [
+                        'kind' => 'button',
+                        'label' => (string) $button->label,
+                        'target_id' => $button->target_screen_id !== null ? (int) $button->target_screen_id : null,
+                        'target' => $button->target_screen_id !== null && $screenMap->has($button->target_screen_id)
+                            ? (string) $screenMap->get($button->target_screen_id)->title
+                            : null,
+                    ];
+                }
+
+                $rows[] = [
+                    'screen' => $screen,
+                    'depth' => 0,
+                    'flow_key' => 'main',
+                    'branch_label' => null,
+                    'can_move_up' => false,
+                    'can_move_down' => false,
+                ];
+                $tree[] = [
+                    'id' => (int) $screen->id,
+                    'title' => (string) $screen->title,
+                    'type' => (string) $screen->type,
+                    'type_label' => $screen->typeLabel(),
+                    'source_type' => $screen->source_type,
+                    'is_start' => $screen->isStart(),
+                    'is_fixed' => $screen->isFixed(),
+                    'is_return_point' => $screen->isReturnPoint(),
+                    'has_issue' => false,
+                    'flow_key' => 'main',
+                    'branches' => [],
+                    'edges' => $edges,
+                ];
+            }
+        } else {
+            $this->appendFlowNodes(
+                $mainScreens,
+                $descriptorsByScreen,
+                $flowScreens,
+                0,
+                null,
+                $visited,
+                $tree,
+                $rows,
+            );
+        }
 
         $positions = [];
 
@@ -229,6 +306,7 @@ class FormFlow
                     'icon' => null,
                     'image_url' => null,
                     'branch_flow_id' => $screen->isSingleChoice() && $branchScreens->isNotEmpty() ? $flowId : null,
+                    'target_screen_id' => null,
                     'branch_screens' => $branchScreens,
                 ];
             }
@@ -251,6 +329,7 @@ class FormFlow
                 'icon' => filled($option->icon) ? (string) $option->icon : null,
                 'image_url' => $option->imageUrl(),
                 'branch_flow_id' => $screen->isSingleChoice() && $branchScreens->isNotEmpty() ? $flowId : null,
+                'target_screen_id' => $option->target_screen_id !== null ? (int) $option->target_screen_id : null,
                 'branch_screens' => $branchScreens,
             ];
         }
@@ -413,20 +492,43 @@ class FormFlow
             return $nextAfterInFlow((string) $parentScreen['flowId'], (int) $parentScreen['id'], $guard);
         };
 
-        $edgesForScreen = function (array $definitionScreen) use ($nextAfterInFlow, $flowIds): array {
+        $edgesForScreen = function (array $definitionScreen, bool $includeSaveButtons = false) use ($nextAfterInFlow, $flowIds, $definition): array {
             $edges = [];
-            $next = $nextAfterInFlow((string) $definitionScreen['flowId'], (int) $definitionScreen['id']);
+            $directNext = isset($definitionScreen['next_screen_id']) && is_numeric($definitionScreen['next_screen_id'])
+                ? (int) $definitionScreen['next_screen_id']
+                : null;
+            $next = $directNext;
+            if ($next === null && ! ($definition['graph_mode'] ?? false)) {
+                $next = $nextAfterInFlow((string) $definitionScreen['flowId'], (int) $definitionScreen['id']);
+            }
 
             if ($next !== null) {
                 $edges[$next] = true;
             }
 
-            if ($definitionScreen['type'] === FormScreen::TYPE_SINGLE_CHOICE) {
-                foreach ($definitionScreen['options'] as $option) {
+            foreach ($definitionScreen['options'] as $option) {
+                $target = isset($option['target_screen_id']) && is_numeric($option['target_screen_id'])
+                    ? (int) $option['target_screen_id']
+                    : null;
+                if ($target !== null) {
+                    $edges[$target] = true;
+
+                    continue;
+                }
+
+                if ($definitionScreen['type'] === FormScreen::TYPE_SINGLE_CHOICE) {
                     $branchFlowId = $option['branch_flow_id'] ?? null;
 
                     if (is_string($branchFlowId) && ! empty($flowIds[$branchFlowId])) {
                         $edges[(int) $flowIds[$branchFlowId][0]] = true;
+                    }
+                }
+            }
+
+            if ($includeSaveButtons) {
+                foreach ($definitionScreen['buttons'] ?? [] as $button) {
+                    if (isset($button['target_screen_id']) && is_numeric($button['target_screen_id'])) {
+                        $edges[(int) $button['target_screen_id']] = true;
                     }
                 }
             }
@@ -449,7 +551,7 @@ class FormFlow
                     continue;
                 }
 
-                foreach ($edgesForScreen($currentScreen) as $nextId) {
+                foreach ($edgesForScreen($currentScreen, true) as $nextId) {
                     if ($definitionScreens->has($nextId) && ! isset($reachable[$nextId])) {
                         $reachable[$nextId] = true;
                         $queue[] = $nextId;
@@ -533,6 +635,17 @@ class FormFlow
         }
 
         foreach ($screens as $screen) {
+            if ($screen->isSave() && $screen->buttons->isEmpty()) {
+                $issues[] = [
+                    'type' => 'empty_list',
+                    'title' => 'Pantalla sin botones',
+                    'message' => 'La pantalla «'.($screen->title !== '' ? $screen->title : 'Sin título').'» no tiene botones de Guardar.',
+                    'screen_id' => (int) $screen->id,
+                ];
+
+                continue;
+            }
+
             if (! $screen->isChoice()) {
                 continue;
             }

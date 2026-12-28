@@ -25,6 +25,9 @@
                         {{ $nodeTitle }}
                     </span>
                     <span class="mt-0.5 block text-[10px] font-medium text-text/50">{{ $node['type_label'] }}</span>
+                    @if (($node['type'] ?? '') === \App\Models\FormScreen::TYPE_UNKNOWN && ! empty($node['source_type']))
+                        <span class="mt-0.5 block break-all font-mono text-[9px] text-warning">{{ $node['source_type'] }}</span>
+                    @endif
                 </button>
             </div>
 
@@ -56,6 +59,25 @@
                                 ])
                             @endforeach
                         </ul>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+
+        @if (! empty($node['edges']))
+            <ul class="ml-3 mt-2.5 space-y-1 border-l-2 border-primary/20 pl-3">
+                @foreach ($node['edges'] as $edge)
+                    <li class="rounded-xl bg-background/60 px-2.5 py-2 text-[11px] leading-relaxed text-text/65">
+                        <strong class="text-text">
+                            {{ match ($edge['kind'] ?? '') {
+                                'option' => 'Opción',
+                                'button' => 'Botón',
+                                default => 'Pantalla',
+                            } }}
+                            «{{ $edge['label'] }}»
+                        </strong>
+                        →
+                        {{ $edge['target'] ?? 'Sin destino' }}
                     </li>
                 @endforeach
             </ul>

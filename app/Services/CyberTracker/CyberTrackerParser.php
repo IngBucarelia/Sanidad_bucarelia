@@ -41,7 +41,7 @@ class CyberTrackerParser
      *     screens: list<array<string, mixed>>,
      *     warnings: list<array{level: string, screen: string, message: string, code: string}>,
      *     unsupported_controls: list<array{screen: string, guid: string, name: string}>,
-     *     stats: array{screens: int, options: int, branches: int, return_points: int, warnings: int, unsupported: int}
+     *     stats: array{screens: int, options: int, branches: int, save_buttons: int, return_points: int, warnings: int, unsupported: int}
      * }
      */
     public function parse(string $screensXml, string $elementsXml, string $sourceName = ''): array
@@ -64,23 +64,11 @@ class CyberTrackerParser
             $screensByGuid[$screen['guid']] = $screen;
         }
 
-        // Resolve save return points (Translate__SaveScreenId)
-        $returnTargetGuids = [];
-        foreach ($rawScreens as $screen) {
-            if ($screen['save_screen_guid'] !== null && isset($screensByGuid[$screen['save_screen_guid']])) {
-                $returnTargetGuids[$screen['save_screen_guid']] = true;
-            }
-        }
-
-        // Track incoming references to identify the start screen
-        $referencedGuids = [];
         foreach ($rawScreens as &$screen) {
-            $screen['is_return_point'] = isset($returnTargetGuids[$screen['guid']]);
+            $screen['is_return_point'] = false;
 
             if ($screen['next_screen_guid'] !== null) {
-                if (isset($screensByGuid[$screen['next_screen_guid']])) {
-                    $referencedGuids[$screen['next_screen_guid']] = true;
-                } else {
+                if (! isset($screensByGuid[$screen['next_screen_guid']])) {
                     $warnings[] = [
                         'level' => 'warning',
                         'screen' => $screen['title'],
@@ -88,17 +76,9 @@ class CyberTrackerParser
                         'message' => "La navegación apunta a una pantalla inexistente ({$screen['next_screen_guid']}).",
                     ];
                     $screen['next_screen_guid'] = null;
+                } else {
+                    $screen['next_screen_title'] = $screensByGuid[$screen['next_screen_guid']]['title'];
                 }
-            }
-
-            if ($screen['save_screen_guid'] !== null && ! isset($screensByGuid[$screen['save_screen_guid']])) {
-                $warnings[] = [
-                    'level' => 'warning',
-                    'screen' => $screen['title'],
-                    'code' => 'missing_save_screen',
-                    'message' => "El punto de retorno apunta a una pantalla inexistente ({$screen['save_screen_guid']}).",
-                ];
-                $screen['save_screen_guid'] = null;
             }
 
             $validLinks = [];
@@ -118,7 +98,6 @@ class CyberTrackerParser
                     $option['target_screen_title'] = null;
                     continue;
                 }
-                $referencedGuids[$target] = true;
                 $option['target_screen_title'] = $screensByGuid[$target]['title'];
                 $validLinks[] = [
                     'option_guid' => $option['guid'],
@@ -129,37 +108,44 @@ class CyberTrackerParser
             }
             unset($option);
 
+            foreach ($screen['save_buttons'] as &$button) {
+                $target = $button['target_screen_guid'];
+                if ($target === null) {
+                    continue;
+                }
+                if (! isset($screensByGuid[$target])) {
+                    $warnings[] = [
+                        'level' => 'warning',
+                        'screen' => $screen['title'],
+                        'code' => 'missing_save_screen',
+                        'message' => "El botón «{$button['label']}» apunta a una pantalla inexistente ({$target}).",
+                    ];
+                    $button['target_screen_guid'] = null;
+                    $button['target_screen_title'] = null;
+
+                    continue;
+                }
+
+                $button['target_screen_title'] = $screensByGuid[$target]['title'];
+            }
+            unset($button);
+
+            $screen['save_screen_guid'] = $screen['save_buttons'][0]['target_screen_guid'] ?? null;
             $screen['links_resolved'] = $validLinks;
         }
         unset($screen);
 
-        // Pick start screen: prefer unreferenced cover screen, then first unreferenced screen, then first screen.
-        $startGuid = null;
-        foreach ($rawScreens as $screen) {
-            if (! isset($referencedGuids[$screen['guid']]) && $screen['type'] === FormScreen::TYPE_START) {
-                $startGuid = $screen['guid'];
-                break;
-            }
-        }
-        if ($startGuid === null) {
-            foreach ($rawScreens as $screen) {
-                if (! isset($referencedGuids[$screen['guid']])) {
-                    $startGuid = $screen['guid'];
-                    break;
-                }
-            }
-        }
-        if ($startGuid === null) {
-            $startGuid = $rawScreens[0]['guid'];
-        }
+        $startGuid = $rawScreens[0]['guid'];
 
         // Compute stats
         $optionsCount = 0;
         $branchesCount = 0;
         $returnPointsCount = 0;
+        $saveButtonsCount = 0;
         foreach ($rawScreens as $screen) {
             $optionsCount += count($screen['options']);
-            $branchesCount += count($screen['links_resolved']);
+            $branchesCount += count($screen['links_resolved']) + ($screen['next_screen_guid'] !== null ? 1 : 0);
+            $saveButtonsCount += count($screen['save_buttons']);
             if ($screen['is_return_point']) {
                 $returnPointsCount++;
             }
@@ -178,6 +164,7 @@ class CyberTrackerParser
                 'screens' => count($rawScreens),
                 'options' => $optionsCount,
                 'branches' => $branchesCount,
+                'save_buttons' => $saveButtonsCount,
                 'return_points' => $returnPointsCount,
                 'warnings' => count($warnings),
                 'unsupported' => count($unsupportedControls),
@@ -471,6 +458,9 @@ class CyberTrackerParser
             $hasSaveControl = false;
             $hasCoverText = false;
             $recognizedControls = [];
+            $sourceControls = [];
+            $saveButtons = [];
+            $unknownControl = null;
 
             foreach ($controls as $control) {
                 $rawType = $this->readNodeValue($control, 'Type');
@@ -480,24 +470,60 @@ class CyberTrackerParser
                 $controlName = trim($this->readNodeValue($control, 'Caption'))
                     ?: trim($this->readNodeValue($control, 'Name'))
                     ?: trim($this->readNodeValue($control, 'Text'));
+                $sourceControl = [
+                    'type_guid' => $typeGuid ?? $rawType,
+                    'type' => $typeGuid !== null ? substr($typeGuid, 1, 8) : '',
+                    'name' => $controlName,
+                ];
 
                 if ($prefix === self::CONTROL_NAV) {
+                    $sourceControl['kind'] = 'navigation';
                     $recognizedControls[] = 'navigation';
                     $nextRaw = $this->readNodeValue($control, 'Translate__NextScreenId');
                     $skipRaw = $this->readNodeValue($control, 'Translate__SkipScreenId');
-                    $candidate = $this->normalizeGuid($nextRaw) ?? $this->normalizeGuid($skipRaw);
-                    if ($candidate !== null && $candidate !== self::ZERO_GUID) {
-                        $nextScreenGuid = $candidate;
+                    $nextCandidate = $this->normalizeGuid($nextRaw);
+                    $skipCandidate = $this->normalizeGuid($skipRaw);
+                    if ($nextCandidate !== null && $nextCandidate !== self::ZERO_GUID) {
+                        $nextScreenGuid = $nextCandidate;
+                    } elseif ($skipCandidate !== null && $skipCandidate !== self::ZERO_GUID) {
+                        $nextScreenGuid = $skipCandidate;
+                    } elseif (
+                        (preg_replace('/\s+/', '', $nextRaw) !== '' && $nextCandidate === null)
+                        || (preg_replace('/\s+/', '', $skipRaw) !== '' && $skipCandidate === null)
+                    ) {
+                        $warnings[] = [
+                            'level' => 'warning',
+                            'screen' => $title,
+                            'code' => 'unrecognized_navigation_link',
+                            'message' => "No se reconoció el destino de Translate__NextScreenId/Translate__SkipScreenId en «{$controlName}». Se conserva sin destino.",
+                        ];
                     }
                 } elseif ($prefix === self::CONTROL_SAVE) {
+                    $sourceControl['kind'] = 'save';
                     $recognizedControls[] = 'save';
                     $hasSaveControl = true;
                     $saveRaw = $this->readNodeValue($control, 'Translate__SaveScreenId');
                     $candidate = $this->normalizeGuid($saveRaw);
                     if ($candidate !== null && $candidate !== self::ZERO_GUID) {
                         $saveScreenGuid = $candidate;
+                    } elseif (preg_replace('/\s+/', '', $saveRaw) !== '' && $candidate === null) {
+                        $warnings[] = [
+                            'level' => 'warning',
+                            'screen' => $title,
+                            'code' => 'unrecognized_save_link',
+                            'message' => "No se reconoció Translate__SaveScreenId del botón «{$controlName}». Se conserva sin destino.",
+                        ];
                     }
+                    $saveButtons[] = [
+                        'source_guid' => $this->normalizeControlGuid($control),
+                        'source_type' => $typeGuid,
+                        'label' => $controlName !== '' ? $controlName : 'Guardar',
+                        'color' => $this->readButtonColor($control),
+                        'target_screen_guid' => $candidate !== null && $candidate !== self::ZERO_GUID ? $candidate : null,
+                        'target_screen_title' => null,
+                    ];
                 } elseif ($prefix === self::CONTROL_COVER_TEXT) {
+                    $sourceControl['kind'] = 'cover_text';
                     $recognizedControls[] = 'cover_text';
                     $hasCoverText = true;
                     if ($controlName !== '') {
@@ -507,20 +533,29 @@ class CyberTrackerParser
                         $screenType = FormScreen::TYPE_START;
                     }
                 } elseif ($prefix === self::CONTROL_LIST) {
+                    $sourceControl['kind'] = 'list';
                     $recognizedControls[] = 'list';
-                    $listMode = trim($this->readNodeValue($control, 'ListMode'));
                     $multiSelect = strtolower(trim($this->readNodeValue($control, 'MultiSelect')));
 
-                    if ($listMode === '4') {
-                        $screenType = FormScreen::TYPE_LIST_WITH_QUANTITIES;
-                    } elseif ($multiSelect === 'true' || $multiSelect === '1' || $listMode === '1' || $listMode === '2') {
+                    if ($multiSelect === 'true' || $multiSelect === '1') {
                         $screenType = FormScreen::TYPE_MULTIPLE_CHOICE;
                     } else {
                         $screenType = FormScreen::TYPE_SINGLE_CHOICE;
                     }
 
                     $elementGuids = $this->decodeElementsList($this->readNodeValue($control, 'Translate__Elements'));
-                    $linksMap = $this->decodeLinksMap($this->readNodeValue($control, 'Translate__Links'));
+                    $rawLinks = $this->readNodeValue($control, 'Translate__Links');
+                    $linksMap = $this->decodeLinksMap($rawLinks);
+                    $cleanLinks = (string) preg_replace('/\s+/', '', $rawLinks);
+                    $isZeroLinksPayload = $cleanLinks !== '' && trim($cleanLinks, '0') === '';
+                    if ($cleanLinks !== '' && ! $isZeroLinksPayload && (strlen($cleanLinks) % 64 !== 0 || $linksMap === [])) {
+                        $warnings[] = [
+                            'level' => 'warning',
+                            'screen' => $title,
+                            'code' => 'unrecognized_option_link',
+                            'message' => "No se reconoció Translate__Links de «{$controlName}». Se conserva el Type y el nombre sin adivinar el destino.",
+                        ];
+                    }
 
                     foreach ($elementGuids as $elGuid) {
                         $label = $elements[$elGuid] ?? null;
@@ -566,24 +601,28 @@ class CyberTrackerParser
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_DATE) {
+                    $sourceControl['kind'] = 'date';
                     $recognizedControls[] = 'date';
                     $screenType = FormScreen::TYPE_DATE;
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_NUMBER) {
+                    $sourceControl['kind'] = 'number';
                     $recognizedControls[] = 'number';
                     $screenType = FormScreen::TYPE_NUMBER;
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_TEXT) {
+                    $sourceControl['kind'] = 'text';
                     $recognizedControls[] = 'text';
                     $screenType = FormScreen::TYPE_TEXT;
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_IMAGE) {
+                    $sourceControl['kind'] = 'image';
                     $recognizedControls[] = 'image';
                     if (! $hasCoverText && $screenType === null) {
                         $screenType = FormScreen::TYPE_PHOTO;
@@ -591,19 +630,24 @@ class CyberTrackerParser
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
-                } elseif ($typeGuid !== null && $typeGuid !== self::ZERO_GUID) {
+                } elseif ($rawType !== '' && $typeGuid !== self::ZERO_GUID) {
+                    $sourceControl['kind'] = 'unknown';
+                    $unknownControl ??= $sourceControl;
                     $unsupportedControls[] = [
                         'screen' => $title,
-                        'guid' => $typeGuid,
+                        'guid' => $typeGuid ?? $rawType,
                         'name' => $controlName !== '' ? $controlName : 'Control sin nombre',
                     ];
                     $warnings[] = [
                         'level' => 'warning',
                         'screen' => $title,
                         'code' => 'unsupported_control',
-                        'message' => "Control no soportado ({$prefix})".($controlName !== '' ? " «{$controlName}»" : '').'. No fue ignorado en silencio.',
+                        'message' => 'Control no soportado ('.($typeGuid ?? $rawType).')'
+                            .($controlName !== '' ? " «{$controlName}»" : '').'. No fue ignorado en silencio.',
                     ];
                 }
+
+                $sourceControls[] = $sourceControl;
             }
 
             // If a cover screen has decorative image(s) (A25E984A) and cover text (F4D19E36) with no input control, keep it as start.
@@ -611,30 +655,20 @@ class CyberTrackerParser
                 $screenType = FormScreen::TYPE_START;
             }
 
-            if ($screenType === null) {
-                $screenType = $hasCoverText ? FormScreen::TYPE_START : FormScreen::TYPE_TEXT;
-                if (! $hasSaveControl && ! $hasCoverText) {
-                    $detail = '';
-                    if ($controls === []) {
-                        $childTags = [];
-                        foreach ($node->childNodes as $c) {
-                            if ($c instanceof DOMElement) {
-                                $childTags[] = $c->localName ?: $c->nodeName;
-                            }
-                        }
-                        $uniqueTags = array_values(array_unique($childTags));
-                        if ($uniqueTags !== []) {
-                            $detail = ' (nodos hijos: '.implode(', ', array_slice($uniqueTags, 0, 8)).')';
-                        }
-                    }
+            if ($screenType === null && $hasSaveControl) {
+                $screenType = FormScreen::TYPE_SAVE;
+            }
 
-                    $warnings[] = [
-                        'level' => 'warning',
-                        'screen' => $title,
-                        'code' => 'fallback_screen_type',
-                        'message' => 'La pantalla no tiene un control de entrada reconocido; se importará como texto/nota'.$detail.'.',
-                    ];
-                }
+            if ($screenType === null) {
+                $screenType = $hasCoverText ? FormScreen::TYPE_START : FormScreen::TYPE_UNKNOWN;
+                $warnings[] = [
+                    'level' => 'warning',
+                    'screen' => $title,
+                    'code' => 'unknown_screen_type',
+                    'message' => $unknownControl !== null
+                        ? "Type {$unknownControl['type_guid']} — {$unknownControl['name']}. Se conserva como control no reconocido."
+                        : 'La pantalla no contiene un Type reconocido. Se conserva como control no reconocido.',
+                ];
             }
 
             $screens[] = [
@@ -643,13 +677,18 @@ class CyberTrackerParser
                 'title' => $title,
                 'type' => $screenType,
                 'type_label' => FormScreen::TYPE_OPTIONS[$screenType] ?? $screenType,
+                'source_type' => $unknownControl['type_guid'] ?? null,
+                'source_name' => $unknownControl['name'] ?? $title,
                 'help_text' => $helpText,
                 'options' => $options,
                 'next_screen_guid' => $nextScreenGuid,
+                'next_screen_title' => null,
                 'save_screen_guid' => $saveScreenGuid,
+                'save_buttons' => $saveButtons,
                 'has_save_control' => $hasSaveControl,
                 'is_return_point' => false,
                 'controls' => array_values(array_unique($recognizedControls)),
+                'source_controls' => $sourceControls,
                 'links_resolved' => [],
             ];
 
@@ -697,12 +736,31 @@ class CyberTrackerParser
 
     private function looksLikeControl(DOMElement $element): bool
     {
-        $rawType = $this->readNodeValue($element, 'Type');
-        if ($rawType === '') {
-            return false;
+        return $this->readNodeValue($element, 'Type') !== '';
+    }
+
+    private function normalizeControlGuid(DOMElement $control): ?string
+    {
+        foreach (['Id', 'GUID', 'Guid', 'ElementId', 'Translate__ElementId'] as $name) {
+            $guid = $this->normalizeGuid($this->readNodeValue($control, $name));
+            if ($guid !== null && $guid !== self::ZERO_GUID) {
+                return $guid;
+            }
         }
 
-        return $this->normalizeGuid($rawType) !== null;
+        return null;
+    }
+
+    private function readButtonColor(DOMElement $control): ?string
+    {
+        foreach (['BackColor', 'BackgroundColor', 'FillColor', 'Color', 'ForeColor'] as $name) {
+            $value = trim($this->readNodeValue($control, $name));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     private function readNodeValue(DOMElement $element, string $name): string

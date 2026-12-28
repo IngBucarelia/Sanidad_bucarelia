@@ -14,7 +14,12 @@ class RecordUploadValidator
      * @param  array<string, mixed>  $answers
      * @param  array<int, array<string, mixed>>  $photosMeta
      */
-    public function validateAgainstVersion(ProjectVersion $version, array $answers, array $photosMeta): void
+    public function validateAgainstVersion(
+        ProjectVersion $version,
+        array $answers,
+        array $photosMeta,
+        array $flowPath = []
+    ): void
     {
         $definition = is_array($version->definition) ? $version->definition : [];
         $rawScreens = is_array($definition['screens'] ?? null) ? $definition['screens'] : [];
@@ -37,6 +42,10 @@ class RecordUploadValidator
             $screen['title'] = trim((string) ($raw['title'] ?? '')) !== '' ? trim((string) $raw['title']) : "Pantalla #{$id}";
             $screen['is_required'] = (bool) ($raw['is_required'] ?? false);
             $screen['options'] = is_array($raw['options'] ?? null) ? $raw['options'] : [];
+            $screen['next_screen_id'] = isset($raw['next_screen_id']) && is_numeric($raw['next_screen_id'])
+                ? (int) $raw['next_screen_id']
+                : null;
+            $screen['buttons'] = is_array($raw['buttons'] ?? null) ? $raw['buttons'] : [];
 
             $screensById[$id] = $screen;
             $flowGroups[$flowId][] = $screen;
@@ -169,9 +178,38 @@ class RecordUploadValidator
             $startId = $flowIds['main'][0] ?? 0;
         }
 
-        $cursor = $startId;
+        $visitedPath = array_values(array_filter(
+            array_map('intval', $flowPath),
+            fn (int $screenId): bool => isset($screensById[$screenId])
+        ));
+
+        if ($visitedPath !== [] && (int) $visitedPath[0] !== (int) ($definition['startScreenId'] ?? 0)) {
+            throw ValidationException::withMessages([
+                'flow_path' => ['El recorrido enviado no comienza en la pantalla de inicio.'],
+            ]);
+        }
+
+        for ($index = 1; $index < count($visitedPath); $index++) {
+            $fromId = $visitedPath[$index - 1];
+            $toId = $visitedPath[$index];
+            if (! $this->isAllowedTransition(
+                $screensById[$fromId] ?? [],
+                $toId,
+                $answers[(string) $fromId] ?? $answers[$fromId] ?? null,
+                $flowIds,
+                $branchTrigger,
+                $screensById,
+                (bool) ($definition['graph_mode'] ?? false)
+            )) {
+                throw ValidationException::withMessages([
+                    'flow_path' => ["El recorrido contiene un salto no permitido hacia la pantalla #{$toId}."],
+                ]);
+            }
+        }
+        $cursor = $visitedPath !== [] ? $visitedPath[0] : $startId;
         $visited = [];
 
+        $pathCursor = 0;
         while ($cursor > 0 && isset($screensById[$cursor]) && ! isset($visited[$cursor])) {
             $visited[$cursor] = true;
             $screen = $screensById[$cursor];
@@ -198,6 +236,14 @@ class RecordUploadValidator
             if ($type === 'single_choice' && $value !== null && $value !== '') {
                 foreach ($screen['options'] as $opt) {
                     if ((string) ($opt['key'] ?? '') === (string) $value) {
+                        $targetScreenId = isset($opt['target_screen_id']) && is_numeric($opt['target_screen_id'])
+                            ? (int) $opt['target_screen_id']
+                            : null;
+                        if ($targetScreenId !== null && isset($screensById[$targetScreenId])) {
+                            $next = $targetScreenId;
+                            break;
+                        }
+
                         $branchFlowId = $opt['branch_flow_id'] ?? null;
                         if (is_string($branchFlowId) && ! empty($flowIds[$branchFlowId])) {
                             $next = $flowIds[$branchFlowId][0];
@@ -208,7 +254,16 @@ class RecordUploadValidator
             }
 
             if ($next === null) {
+                $next = $screen['next_screen_id'] ?? null;
+            }
+
+            if ($next === null && $visitedPath === [] && ! ($definition['graph_mode'] ?? false)) {
                 $next = $this->nextAfterInFlow($flowIds, $branchTrigger, $screensById, $screen['flowId'], $screen['id'], []);
+            }
+
+            if ($visitedPath !== []) {
+                $pathCursor++;
+                $next = $visitedPath[$pathCursor] ?? null;
             }
 
             $cursor = $next ?? 0;
@@ -263,6 +318,71 @@ class RecordUploadValidator
         }
 
         return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $screen
+     * @param  array<string, list<int>>  $flowIds
+     * @param  array<string, array{screenId: int}>  $branchTrigger
+     * @param  array<int, array<string, mixed>>  $screensById
+     */
+    private function isAllowedTransition(
+        array $screen,
+        int $targetId,
+        mixed $answer,
+        array $flowIds,
+        array $branchTrigger,
+        array $screensById,
+        bool $graphMode
+    ): bool {
+        if ($screen === []) {
+            return false;
+        }
+
+        if (($screen['next_screen_id'] ?? null) === $targetId) {
+            return true;
+        }
+
+        foreach ($screen['options'] as $option) {
+            $optionTarget = isset($option['target_screen_id']) && is_numeric($option['target_screen_id'])
+                ? (int) $option['target_screen_id']
+                : null;
+            $selected = is_array($answer)
+                ? in_array((string) ($option['key'] ?? ''), array_map('strval', $answer), true)
+                : (string) ($option['key'] ?? '') === (string) $answer;
+
+            if ($selected && $optionTarget === $targetId) {
+                return true;
+            }
+
+            $branchFlowId = $option['branch_flow_id'] ?? null;
+            if (
+                $selected
+                && is_string($branchFlowId)
+                && ($flowIds[$branchFlowId][0] ?? null) === $targetId
+            ) {
+                return true;
+            }
+        }
+
+        foreach ($screen['buttons'] as $button) {
+            if (isset($button['target_screen_id']) && (int) $button['target_screen_id'] === $targetId) {
+                return true;
+            }
+        }
+
+        $fallback = $graphMode
+            ? null
+            : $this->nextAfterInFlow(
+                $flowIds,
+                $branchTrigger,
+                $screensById,
+                (string) $screen['flowId'],
+                (int) $screen['id'],
+                []
+            );
+
+        return $fallback === $targetId;
     }
 
     /**

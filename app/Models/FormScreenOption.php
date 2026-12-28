@@ -14,6 +14,9 @@ class FormScreenOption extends Model
      */
     protected $fillable = [
         'form_screen_id',
+        'target_screen_id',
+        'source_guid',
+        'source_type',
         'label',
         'icon',
         'image_path',
@@ -27,6 +30,7 @@ class FormScreenOption extends Model
     {
         return [
             'sort_order' => 'integer',
+            'target_screen_id' => 'integer',
         ];
     }
 
@@ -40,6 +44,11 @@ class FormScreenOption extends Model
         return $this->hasMany(FormScreen::class, 'branch_option_id')
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    public function target(): BelongsTo
+    {
+        return $this->belongsTo(FormScreen::class, 'target_screen_id');
     }
 
     public function imageUrl(): ?string

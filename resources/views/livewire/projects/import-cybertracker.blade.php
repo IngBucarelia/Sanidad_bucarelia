@@ -146,7 +146,8 @@
             <x-badge variant="primary">{{ strtoupper($sourceFormat) }} · {{ $sourceName }}</x-badge>
             <x-badge variant="neutral">{{ $stats['screens'] ?? 0 }} pantallas</x-badge>
             <x-badge variant="neutral">{{ $stats['options'] ?? 0 }} opciones</x-badge>
-            <x-badge variant="accent">{{ $stats['branches'] ?? 0 }} ramas</x-badge>
+            <x-badge variant="accent">{{ $stats['branches'] ?? 0 }} enlaces</x-badge>
+            <x-badge variant="primary">{{ $stats['save_buttons'] ?? 0 }} botones de guardar</x-badge>
             @if (($stats['return_points'] ?? 0) > 0)
                 <x-badge variant="neutral">{{ $stats['return_points'] }} punto(s) de retorno</x-badge>
             @endif
@@ -189,7 +190,7 @@
                             <th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text/55">#</th>
                             <th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text/55">Pantalla</th>
                             <th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text/55">Tipo</th>
-                            <th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text/55">Opciones / Ramas</th>
+                            <th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text/55">Pantalla, opción o botón → destino</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border bg-surface">
@@ -212,24 +213,48 @@
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3 align-top">
                                     <x-badge variant="neutral">{{ $screen['type_label'] }}</x-badge>
+                                    @if (($screen['type'] ?? '') === \App\Models\FormScreen::TYPE_UNKNOWN)
+                                        <p class="mt-1 max-w-[13rem] break-all font-mono text-[10px] leading-relaxed text-warning">
+                                            {{ $screen['source_type'] ?? 'Type no disponible' }}
+                                        </p>
+                                        <p class="mt-0.5 max-w-[13rem] text-[10px] leading-relaxed text-text/55">
+                                            {{ $screen['source_name'] ?? $screen['title'] }}
+                                        </p>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 align-top">
-                                    @if (empty($screen['options']))
-                                        <span class="text-xs text-text/50">—</span>
-                                    @else
-                                        <ul class="space-y-1 text-xs">
+                                    <ul class="space-y-1.5 text-xs">
+                                        @if (! empty($screen['next_screen_guid']))
+                                            <li class="rounded-xl bg-background px-2.5 py-2">
+                                                <strong class="text-text">Pantalla «{{ $screen['title'] }}»</strong>
+                                                → {{ $screen['next_screen_title'] ?? 'Destino sin nombre' }}
+                                            </li>
+                                        @endif
+
+                                        @if (! empty($screen['options']))
                                             @foreach ($screen['options'] as $option)
-                                                <li class="flex flex-wrap items-center gap-1.5">
-                                                    <span class="font-medium text-text">{{ $option['label'] }}</span>
-                                                    @if (! empty($option['target_screen_title']))
-                                                        <span class="rounded-full bg-accent/60 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                                                            → {{ $option['target_screen_title'] }}
-                                                        </span>
-                                                    @endif
+                                                <li class="rounded-xl bg-background px-2.5 py-2">
+                                                    <strong class="text-text">Opción «{{ $option['label'] }}»</strong>
+                                                    → {{ $option['target_screen_title'] ?? 'Destino no definido' }}
                                                 </li>
                                             @endforeach
-                                        </ul>
-                                    @endif
+                                        @endif
+
+                                        @foreach (($screen['save_buttons'] ?? []) as $button)
+                                            <li class="rounded-xl border border-primary/20 bg-primary/5 px-2.5 py-2">
+                                                <strong class="text-primary">Botón «{{ $button['label'] }}»</strong>
+                                                @if (! empty($button['color']))
+                                                    <span class="ml-1 font-mono text-[10px] text-text/50">{{ $button['color'] }}</span>
+                                                @endif
+                                                → {{ $button['target_screen_title'] ?? 'Terminar' }}
+                                                <span class="mt-0.5 block text-[10px] text-text/55">Guarda con GPS y conserva las respuestas.</span>
+                                            </li>
+                                        @endforeach
+
+                                        @if (empty($screen['next_screen_guid']) && empty($screen['options']) && empty($screen['save_buttons']))
+                                            <li class="text-text/50">Sin destino declarado.</li>
+                                        @endif
+                                    </ul>
                                 </td>
                             </tr>
                         @endforeach

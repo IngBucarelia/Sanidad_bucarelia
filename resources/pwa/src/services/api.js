@@ -177,6 +177,7 @@ export async function uploadRecordWithPhotos(token, record) {
     formData.append('worker_document', String(record.worker_document || ''));
     formData.append('worker_name', String(record.worker_name || ''));
     formData.append('app_version', String(record.app_version || requestVersionHeader['X-App-Version']));
+    formData.append('flow_path', JSON.stringify(Array.isArray(record.flow_path) ? record.flow_path : []));
 
     if (record.gps) {
         formData.append('gps', JSON.stringify(record.gps));

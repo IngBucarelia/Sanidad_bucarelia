@@ -449,6 +449,34 @@ const registerFormFlowSimulator = (Alpine) => {
             this.syncFromRunner();
         },
 
+        saveAndGo(button) {
+            if (! button || ! this.runner) {
+                return;
+            }
+
+            if (! this.validateCurrent()) {
+                return;
+            }
+
+            const targetId = Number(button.target_screen_id);
+            if (Number.isInteger(targetId) && this.runner.screensById[targetId]) {
+                this.runner.answers = cloneAnswers(this.answers);
+                this.runner.goTo(targetId);
+                this.validationError = '';
+                this.syncFromRunner();
+            } else {
+                this.runner.completed = true;
+                this.currentScreen = null;
+                this.completed = true;
+            }
+        },
+
+        destinationTitle(screenId) {
+            const target = this.runner?.screensById[Number(screenId)];
+
+            return target?.title || 'Sin destino';
+        },
+
         back() {
             if (this.historyLength === 0) {
                 return;

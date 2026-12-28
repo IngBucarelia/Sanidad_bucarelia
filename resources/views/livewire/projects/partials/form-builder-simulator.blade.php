@@ -13,6 +13,7 @@
             <p class="mt-1 text-xs leading-relaxed text-text/55">Recorre el formulario completo sin guardar datos.</p>
         </div>
         <button
+            x-show="currentScreen?.type !== 'save'"
             type="button"
             x-on:click="restart()"
             class="shrink-0 rounded-full border border-border bg-surface px-2.5 py-1 text-[10px] font-semibold text-primary shadow-soft-sm transition hover:bg-background focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
@@ -99,6 +100,44 @@
                                         Número de cédula
                                     </div>
                                     <p class="mt-2 text-[11px] leading-relaxed text-text/55">Se mostrará el nombre del trabajador antes de continuar.</p>
+                                </div>
+                            </template>
+
+                            <template x-if="currentScreen.type === 'save'">
+                                <div class="space-y-2">
+                                    <template x-for="button in currentScreen.buttons || []" :key="button.id">
+                                        <button
+                                            type="button"
+                                            class="w-full rounded-2xl border-2 border-primary bg-primary px-4 py-3 text-xs font-bold text-white"
+                                            x-on:click="saveAndGo(button)"
+                                        >
+                                            <span x-text="button.label"></span>
+                                            <span class="mt-1 block text-[10px] font-medium text-white/75" x-text="'Guarda y va a: ' + destinationTitle(button.target_screen_id)"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template x-if="currentScreen.type === 'unknown'">
+                                <div class="rounded-2xl border border-warning/50 bg-warning/10 p-3 text-xs">
+                                    <p class="font-semibold text-text">Control no reconocido</p>
+                                    <p class="mt-1 break-all font-mono text-text/65" x-text="currentScreen.source_type || 'Type no disponible'"></p>
+                                    <p class="mt-1 text-text/65" x-text="currentScreen.source_metadata?.source_name || currentScreen.title"></p>
+                                </div>
+                            </template>
+
+                            <template x-if="currentScreen.type !== 'save' && (currentScreen.buttons || []).length > 0">
+                                <div class="mt-3 space-y-2 border-t border-border pt-3">
+                                    <template x-for="button in currentScreen.buttons || []" :key="'embedded-' + button.id">
+                                        <button
+                                            type="button"
+                                            class="w-full rounded-2xl border-2 border-primary bg-primary px-4 py-3 text-xs font-bold text-white"
+                                            x-on:click="saveAndGo(button)"
+                                        >
+                                            <span x-text="button.label"></span>
+                                            <span class="mt-1 block text-[10px] font-medium text-white/75" x-text="'Guarda y va a: ' + destinationTitle(button.target_screen_id)"></span>
+                                        </button>
+                                    </template>
                                 </div>
                             </template>
 
@@ -296,6 +335,7 @@
                                         <p class="mt-1 text-[11px] leading-relaxed text-text/55">Las fotos de prueba no se guardan.</p>
                                         <div class="mt-2.5 flex flex-wrap justify-center gap-2">
                                             <button
+                                                x-show="currentScreen?.type !== 'save'"
                                                 type="button"
                                                 x-on:click="addPhoto()"
                                                 x-bind:disabled="photoCount() >= maxPhotos()"

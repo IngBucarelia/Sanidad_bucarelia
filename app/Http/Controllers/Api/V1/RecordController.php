@@ -37,6 +37,7 @@ class RecordController extends Controller
             'worker_document' => [$device !== null ? 'required' : 'nullable', 'string', 'max:50'],
             'worker_name' => [$device !== null ? 'required' : 'nullable', 'string', 'max:255'],
             'app_version' => ['nullable', 'string', 'max:50'],
+            'flow_path' => ['nullable', 'string'],
         ], [], [
             'uuid' => 'UUID del registro',
             'project_uuid' => 'proyecto',
@@ -48,6 +49,7 @@ class RecordController extends Controller
             'worker_document' => 'cédula del trabajador',
             'worker_name' => 'nombre del trabajador',
             'app_version' => 'versión de la app',
+            'flow_path' => 'recorrido del formulario',
         ]);
 
         $answers = $this->decodeJsonArray($base['answers'], 'answers', 'Las respuestas no tienen un formato JSON válido.');
@@ -56,6 +58,9 @@ class RecordController extends Controller
             : [];
         $photosMeta = isset($base['photos_meta']) && $base['photos_meta'] !== ''
             ? $this->decodeJsonArray($base['photos_meta'], 'photos_meta', 'Los metadatos de fotos no tienen un formato JSON válido.')
+            : [];
+        $flowPath = isset($base['flow_path']) && $base['flow_path'] !== ''
+            ? $this->decodeJsonArray($base['flow_path'], 'flow_path', 'El recorrido del formulario no tiene un formato JSON válido.')
             : [];
 
         $recordUuid = Str::lower($base['uuid']);
@@ -122,7 +127,7 @@ class RecordController extends Controller
         }
 
         // Validate answers & photo counts against the exact version used
-        $validator->validateAgainstVersion($version, $answers, $photosMeta);
+        $validator->validateAgainstVersion($version, $answers, $photosMeta, $flowPath);
 
         // Validate that every uploaded photo file declared in photos_meta is present and valid
         $validatedFiles = [];

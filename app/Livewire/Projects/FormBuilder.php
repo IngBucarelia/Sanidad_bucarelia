@@ -63,10 +63,17 @@ class FormBuilder extends Component
 
     public string $maxPhotos = '1';
 
+    public string $nextScreenId = '';
+
     /**
      * @var list<array{id: ?int, label: string, icon: string, image_path: ?string}>
      */
     public array $options = [];
+
+    /**
+     * @var list<array{id: ?int, label: string, color: string, target_screen_id: string, source_guid: ?string, source_type: ?string}>
+     */
+    public array $saveButtons = [];
 
     /**
      * @var array<int|string, mixed>
@@ -164,6 +171,16 @@ class FormBuilder extends Component
     }
 
     public function updatedMaxPhotos(): void
+    {
+        $this->persistEditor();
+    }
+
+    public function updatedNextScreenId(): void
+    {
+        $this->persistEditor();
+    }
+
+    public function updatedSaveButtons(): void
     {
         $this->persistEditor();
     }
@@ -511,6 +528,10 @@ class FormBuilder extends Component
                 'max_value' => $original->max_value,
                 'max_photos' => $original->max_photos,
                 'sort_order' => $original->sort_order + 1,
+                'next_screen_id' => $original->next_screen_id,
+                'source_guid' => null,
+                'source_type' => $original->source_type,
+                'source_metadata' => $original->source_metadata,
             ]);
 
             foreach ($original->options as $option) {
@@ -519,6 +540,18 @@ class FormBuilder extends Component
                     'icon' => $option->icon,
                     'image_path' => $option->image_path,
                     'sort_order' => $option->sort_order,
+                    'target_screen_id' => $option->target_screen_id,
+                    'source_guid' => $option->source_guid,
+                    'source_type' => $option->source_type,
+                ]);
+            }
+
+            foreach ($original->buttons as $button) {
+                $copy->buttons()->create([
+                    'label' => $button->label,
+                    'color' => $button->color,
+                    'target_screen_id' => $button->target_screen_id,
+                    'sort_order' => $button->sort_order,
                 ]);
             }
 
@@ -796,6 +829,7 @@ class FormBuilder extends Component
         $isStartScreen = $selectedScreen instanceof FormScreen && $selectedScreen->isStart();
         $isFixedScreen = $selectedScreen instanceof FormScreen && $selectedScreen->isFixed();
         $isSingleChoice = $selectedScreen instanceof FormScreen && $selectedScreen->isSingleChoice();
+        $isSaveScreen = $selectedScreen instanceof FormScreen && $selectedScreen->isSave();
         $catalogId = $isChoice && trim($this->catalogId) !== '' ? (int) $this->catalogId : null;
         $catalogs = collect();
         $selectedCatalog = null;
@@ -844,6 +878,9 @@ class FormBuilder extends Component
                         'label' => trim((string) ($option['label'] ?? '')),
                         'icon' => filled($option['icon'] ?? null) ? (string) $option['icon'] : null,
                         'image_path' => filled($option['image_path'] ?? null) ? (string) $option['image_path'] : null,
+                        'target_screen_id' => isset($option['target_screen_id']) && $option['target_screen_id'] !== ''
+                            ? (int) $option['target_screen_id']
+                            : null,
                     ];
                 }, array_values($this->options));
 
@@ -869,6 +906,7 @@ class FormBuilder extends Component
                     'image_url' => $imagePath ? Storage::disk('public')->url($imagePath) : null,
                     'has_media' => $icon !== null || $imagePath !== null,
                     'branch_count' => $branchCount,
+                    'target_screen_id' => $option['target_screen_id'] ?? null,
                 ];
             }
         }
@@ -886,6 +924,10 @@ class FormBuilder extends Component
             'max_photos' => max(1, (int) ($this->maxPhotos !== '' ? $this->maxPhotos : 1)),
             'using_catalog' => $catalogId !== null,
             'catalog_name' => $selectedCatalog?->name,
+            'next_screen_id' => $this->nextScreenId !== '' ? (int) $this->nextScreenId : null,
+            'source_type' => $selectedScreen?->source_type,
+            'source_name' => $selectedScreen?->source_metadata['source_name'] ?? $selectedScreen?->title,
+            'save_buttons' => array_values($this->saveButtons),
         ];
 
         $branchTargetLabel = '';
@@ -921,6 +963,12 @@ class FormBuilder extends Component
             'isPhoto' => $selectedScreen?->type === FormScreen::TYPE_PHOTO,
             'isChoice' => $isChoice,
             'isSingleChoice' => $isSingleChoice,
+            'isSave' => $isSaveScreen,
+            'targetScreenOptions' => $screens
+                ->mapWithKeys(fn (FormScreen $screen): array => [
+                    $screen->id => $screen->title !== '' ? $screen->title : 'Pantalla '.$screen->id,
+                ])
+                ->all(),
             'canViewCatalogs' => $canViewCatalogs,
             'addableTypeOptions' => FormScreen::ADDABLE_TYPE_OPTIONS,
             'flowTree' => $flowData['tree'],
@@ -936,7 +984,7 @@ class FormBuilder extends Component
     {
         $project = $this->loadProject();
         $form = $this->loadFormFor($project);
-        $screen = $form->screens()->with('options')->whereKey($this->selectedScreenId)->first();
+        $screen = $form->screens()->with(['options', 'buttons'])->whereKey($this->selectedScreenId)->first();
 
         if ($screen === null) {
             return false;
@@ -946,6 +994,7 @@ class FormBuilder extends Component
         $isNumber = $screen->type === FormScreen::TYPE_NUMBER;
         $isPhoto = $screen->type === FormScreen::TYPE_PHOTO;
         $catalogId = trim($this->catalogId) !== '' ? (int) $this->catalogId : null;
+        $nextScreenId = trim($this->nextScreenId) !== '' ? (int) $this->nextScreenId : null;
         $optionsDisplay = $isChoice ? trim($this->optionsDisplay) : FormScreen::DISPLAY_TEXT_ONLY;
 
         if (! array_key_exists($optionsDisplay, FormScreen::DISPLAY_OPTIONS)) {
@@ -963,6 +1012,7 @@ class FormBuilder extends Component
         $maxValue = $isNumber && trim($this->maxValue) !== '' ? trim($this->maxValue) : null;
         $maxPhotos = $isPhoto ? trim($this->maxPhotos) : null;
         $normalizedOptions = [];
+        $normalizedButtons = [];
 
         if ($usesManualOptions) {
             foreach (array_values($this->options) as $option) {
@@ -975,8 +1025,25 @@ class FormBuilder extends Component
                     'label' => trim((string) ($option['label'] ?? '')),
                     'icon' => $icon === '' ? null : $icon,
                     'image_path' => $imagePath === '' ? null : $imagePath,
+                    'target_screen_id' => isset($option['target_screen_id']) && $option['target_screen_id'] !== ''
+                        ? (int) $option['target_screen_id']
+                        : null,
                 ];
             }
+        }
+
+        foreach (array_values($this->saveButtons) as $button) {
+            $button = is_array($button) ? $button : [];
+            $normalizedButtons[] = [
+                'id' => isset($button['id']) && $button['id'] !== null ? (int) $button['id'] : null,
+                'label' => trim((string) ($button['label'] ?? '')),
+                'color' => trim((string) ($button['color'] ?? '')),
+                'target_screen_id' => isset($button['target_screen_id']) && $button['target_screen_id'] !== ''
+                    ? (int) $button['target_screen_id']
+                    : null,
+                'source_guid' => filled($button['source_guid'] ?? null) ? (string) $button['source_guid'] : null,
+                'source_type' => filled($button['source_type'] ?? null) ? (string) $button['source_type'] : null,
+            ];
         }
 
         $payload = [
@@ -989,6 +1056,8 @@ class FormBuilder extends Component
             'minValue' => $minValue,
             'maxValue' => $maxValue,
             'maxPhotos' => $maxPhotos,
+            'nextScreenId' => $isStartScreen ? $form->ensureWorkerDocumentScreen()->id : $nextScreenId,
+            'saveButtons' => $normalizedButtons,
         ];
 
         if ($usesManualOptions) {
@@ -998,6 +1067,12 @@ class FormBuilder extends Component
         $rules = [
             'title' => ['required', 'string', 'max:255'],
             'helpText' => ['nullable', 'string', 'max:5000'],
+            'nextScreenId' => ['nullable', 'integer', Rule::exists('form_screens', 'id')->where('project_form_id', $form->id)],
+            'saveButtons' => ['array', 'max:20'],
+            'saveButtons.*.id' => ['nullable', 'integer', 'distinct'],
+            'saveButtons.*.label' => ['required', 'string', 'max:255'],
+            'saveButtons.*.color' => ['nullable', 'string', 'max:100'],
+            'saveButtons.*.target_screen_id' => ['nullable', 'integer', Rule::exists('form_screens', 'id')->where('project_form_id', $form->id)],
         ];
 
         if ($isChoice) {
@@ -1023,6 +1098,11 @@ class FormBuilder extends Component
                 'string',
                 'max:255',
                 'regex:/^form-options\/[A-Za-z0-9._-]+$/',
+            ];
+            $rules['options.*.target_screen_id'] = [
+                'nullable',
+                'integer',
+                Rule::exists('form_screens', 'id')->where('project_form_id', $form->id),
             ];
         }
 
@@ -1076,6 +1156,7 @@ class FormBuilder extends Component
                 'min_value' => $isNumber ? $payload['minValue'] : null,
                 'max_value' => $isNumber ? $payload['maxValue'] : null,
                 'max_photos' => $isPhoto ? (int) $payload['maxPhotos'] : null,
+                'next_screen_id' => $payload['nextScreenId'],
             ]);
             $screen->save();
 
@@ -1092,6 +1173,7 @@ class FormBuilder extends Component
                         'icon' => $optionData['icon'],
                         'image_path' => $optionData['image_path'],
                         'sort_order' => $index,
+                        'target_screen_id' => $optionData['target_screen_id'],
                     ];
 
                     if ($existingOption instanceof FormScreenOption) {
@@ -1118,6 +1200,18 @@ class FormBuilder extends Component
                     ->whereNotIn('id', $keptIds)
                     ->delete();
             }
+
+            $screen->buttons()->delete();
+            foreach ($payload['saveButtons'] as $index => $buttonData) {
+                $screen->buttons()->create([
+                    'label' => $buttonData['label'],
+                    'color' => $buttonData['color'] !== '' ? $buttonData['color'] : null,
+                    'target_screen_id' => $buttonData['target_screen_id'],
+                    'source_guid' => $buttonData['source_guid'],
+                    'source_type' => $buttonData['source_type'],
+                    'sort_order' => $index,
+                ]);
+            }
         });
 
         $screen->unsetRelation('options');
@@ -1129,6 +1223,7 @@ class FormBuilder extends Component
         $this->cleanupImages($oldImagePaths);
 
         $this->optionsDisplay = $optionsDisplay;
+        $this->nextScreenId = $payload['nextScreenId'] !== null ? (string) $payload['nextScreenId'] : '';
         $this->saveError = '';
         $this->lastSavedAt = now()->format('H:i');
         $this->resetValidation();
@@ -1171,7 +1266,7 @@ class FormBuilder extends Component
     {
         return FormScreen::query()
             ->where('project_form_id', $form->id)
-            ->with(['options', 'catalog.items'])
+            ->with(['options', 'buttons', 'catalog.items'])
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
@@ -1216,7 +1311,7 @@ class FormBuilder extends Component
 
     private function fillEditor(FormScreen $screen): void
     {
-        $screen->loadMissing('options');
+        $screen->loadMissing(['options', 'buttons']);
 
         $this->selectedScreenId = $screen->id;
         $this->title = (string) $screen->title;
@@ -1230,12 +1325,25 @@ class FormBuilder extends Component
         $this->minValue = $this->decimalToInput($screen->min_value);
         $this->maxValue = $this->decimalToInput($screen->max_value);
         $this->maxPhotos = $screen->max_photos !== null ? (string) $screen->max_photos : '1';
+        $this->nextScreenId = $screen->next_screen_id !== null ? (string) $screen->next_screen_id : '';
         $this->options = $screen->options
             ->map(static fn (FormScreenOption $option): array => [
                 'id' => $option->id,
                 'label' => $option->label,
                 'icon' => (string) ($option->icon ?? ''),
                 'image_path' => $option->image_path,
+                'target_screen_id' => $option->target_screen_id !== null ? (string) $option->target_screen_id : '',
+            ])
+            ->values()
+            ->all();
+        $this->saveButtons = $screen->buttons
+            ->map(static fn ($button): array => [
+                'id' => $button->id,
+                'label' => $button->label,
+                'color' => (string) ($button->color ?? ''),
+                'target_screen_id' => $button->target_screen_id !== null ? (string) $button->target_screen_id : '',
+                'source_guid' => $button->source_guid,
+                'source_type' => $button->source_type,
             ])
             ->values()
             ->all();

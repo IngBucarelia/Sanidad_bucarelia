@@ -26,6 +26,10 @@ class FormScreen extends Model
 
     public const TYPE_PHOTO = 'photo';
 
+    public const TYPE_SAVE = 'save';
+
+    public const TYPE_UNKNOWN = 'unknown';
+
     public const DISPLAY_TEXT_ONLY = 'text_only';
 
     public const DISPLAY_TEXT_WITH_ICON = 'text_with_icon';
@@ -45,6 +49,8 @@ class FormScreen extends Model
         self::TYPE_TEXT => 'Texto o nota',
         self::TYPE_DATE => 'Fecha',
         self::TYPE_PHOTO => 'Foto',
+        self::TYPE_SAVE => 'Guardar',
+        self::TYPE_UNKNOWN => 'Control no reconocido',
     ];
 
     /**
@@ -60,6 +66,8 @@ class FormScreen extends Model
         self::TYPE_TEXT => 'Respuesta libre o una nota.',
         self::TYPE_DATE => 'Selección de una fecha.',
         self::TYPE_PHOTO => 'Toma o adjunta fotografías.',
+        self::TYPE_SAVE => 'Guarda el registro con GPS y continúa hacia uno de sus destinos.',
+        self::TYPE_UNKNOWN => 'Muestra la información original de un control no reconocido.',
     ];
 
     /**
@@ -114,7 +122,11 @@ class FormScreen extends Model
         'branch_owner_screen_id',
         'branch_option_id',
         'branch_catalog_item_id',
+        'next_screen_id',
         'type',
+        'source_guid',
+        'source_type',
+        'source_metadata',
         'title',
         'help_text',
         'is_required',
@@ -142,6 +154,8 @@ class FormScreen extends Model
             'branch_owner_screen_id' => 'integer',
             'branch_option_id' => 'integer',
             'branch_catalog_item_id' => 'integer',
+            'next_screen_id' => 'integer',
+            'source_metadata' => 'array',
         ];
     }
 
@@ -155,6 +169,18 @@ class FormScreen extends Model
         return $this->hasMany(FormScreenOption::class)
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    public function buttons(): HasMany
+    {
+        return $this->hasMany(FormScreenButton::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    public function nextScreen(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'next_screen_id');
     }
 
     public function catalog(): BelongsTo
@@ -195,6 +221,11 @@ class FormScreen extends Model
     public function isChoice(): bool
     {
         return in_array($this->type, [self::TYPE_SINGLE_CHOICE, self::TYPE_MULTIPLE_CHOICE, self::TYPE_LIST_WITH_QUANTITIES], true);
+    }
+
+    public function isSave(): bool
+    {
+        return $this->type === self::TYPE_SAVE;
     }
 
     public function isSingleChoice(): bool

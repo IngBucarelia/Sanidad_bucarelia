@@ -55,6 +55,35 @@
             maxlength="5000"
         />
 
+        <div class="rounded-2xl border border-primary/20 bg-primary/5 p-4">
+            <label for="screen-next-target" class="block text-sm font-semibold text-text">Siguiente pantalla</label>
+            <p class="mt-1 text-xs leading-relaxed text-text/55">
+                Este enlace reemplaza el orden visual. Déjalo vacío para terminar cuando no exista un destino explícito.
+            </p>
+            <select
+                id="screen-next-target"
+                wire:model.live="nextScreenId"
+                @disabled($selectedScreen?->isStart())
+                class="mt-3 block w-full rounded-2xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-background disabled:text-text/55"
+            >
+                <option value="">Sin destino</option>
+                @foreach ($targetScreenOptions as $targetId => $targetTitle)
+                    <option value="{{ $targetId }}">{{ $targetTitle }}</option>
+                @endforeach
+            </select>
+            @error('nextScreenId')
+                <p class="mt-1.5 text-sm text-danger">{{ $message }}</p>
+            @enderror
+        </div>
+
+        @if ($selectedScreen?->type === \App\Models\FormScreen::TYPE_UNKNOWN)
+            <div class="rounded-2xl border border-warning/50 bg-warning/10 p-4">
+                <p class="text-sm font-semibold text-text">Control no reconocido</p>
+                <p class="mt-1 break-all font-mono text-xs text-text/70">{{ $selectedScreen->source_type ?? 'Type no disponible' }}</p>
+                <p class="mt-1 text-xs text-text/65">{{ $selectedScreen->source_metadata['source_name'] ?? $selectedScreen->title }}</p>
+            </div>
+        @endif
+
         <label for="screen-required" class="flex items-start gap-3 rounded-2xl border border-border bg-background/40 p-4 {{ $isFixed ? 'cursor-default' : 'cursor-pointer' }}">
             <input
                 id="screen-required"
@@ -297,6 +326,20 @@
                                                 @if ($optionLabelError)
                                                     <p id="option-label-error-{{ $index }}" class="mt-1.5 text-sm text-danger">{{ $optionLabelError }}</p>
                                                 @endif
+
+                                                <label for="option-target-{{ $index }}" class="mb-1 mt-3 block text-xs font-medium text-text">
+                                                    Destino de esta opción
+                                                </label>
+                                                <select
+                                                    id="option-target-{{ $index }}"
+                                                    wire:model.live="options.{{ $index }}.target_screen_id"
+                                                    class="block w-full rounded-2xl border border-border bg-surface px-3.5 py-2 text-xs text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                                >
+                                                    <option value="">Destino por defecto</option>
+                                                    @foreach ($targetScreenOptions as $targetId => $targetTitle)
+                                                        <option value="{{ $targetId }}">{{ $targetTitle }}</option>
+                                                    @endforeach
+                                                </select>
                                             </div>
 
                                             <div class="flex shrink-0 items-center gap-1 pt-6">
@@ -503,6 +546,51 @@
                     default => 'Esta pantalla no necesita configuración adicional.',
                 } }}
             </div>
+        @endif
+
+        @if ($isSave || count($saveButtons) > 0)
+            <section class="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                <div>
+                    <h4 class="text-sm font-semibold text-text">Botones de guardar</h4>
+                    <p class="mt-1 text-xs leading-relaxed text-text/55">
+                        Cada botón guarda el registro con GPS y continúa a su destino, conservando las respuestas.
+                    </p>
+                </div>
+                @forelse ($saveButtons as $buttonIndex => $button)
+                    <div class="rounded-2xl border border-border bg-surface p-3" wire:key="save-button-{{ $button['id'] ?? 'new-'.$buttonIndex }}">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <x-input
+                                id="save-button-label-{{ $buttonIndex }}"
+                                name="saveButtons.{{ $buttonIndex }}.label"
+                                label="Texto del botón"
+                                wire:model.live.debounce.400ms="saveButtons.{{ $buttonIndex }}.label"
+                            />
+                            <x-input
+                                id="save-button-color-{{ $buttonIndex }}"
+                                name="saveButtons.{{ $buttonIndex }}.color"
+                                label="Color original"
+                                hint="Se conserva el valor de CyberTracker."
+                                wire:model.live.debounce.400ms="saveButtons.{{ $buttonIndex }}.color"
+                            />
+                        </div>
+                        <label for="save-button-target-{{ $buttonIndex }}" class="mt-3 block text-xs font-medium text-text">
+                            Destino después de guardar
+                        </label>
+                        <select
+                            id="save-button-target-{{ $buttonIndex }}"
+                            wire:model.live="saveButtons.{{ $buttonIndex }}.target_screen_id"
+                            class="mt-1 block w-full rounded-2xl border border-border bg-surface px-3.5 py-2 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        >
+                            <option value="">Terminar</option>
+                            @foreach ($targetScreenOptions as $targetId => $targetTitle)
+                                <option value="{{ $targetId }}">{{ $targetTitle }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @empty
+                    <p class="text-xs text-text/60">Esta pantalla no contiene botones de guardar.</p>
+                @endforelse
+            </section>
         @endif
     </div>
 </div>

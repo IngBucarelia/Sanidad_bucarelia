@@ -90,6 +90,7 @@ class ProjectForm extends Model
                 'is_return_point' => false,
                 'sort_order' => 1,
             ])->save();
+            $start->forceFill(['next_screen_id' => $worker->id])->save();
 
             $remaining = FormScreen::query()
                 ->where('project_form_id', $this->id)

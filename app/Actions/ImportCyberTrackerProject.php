@@ -13,9 +13,6 @@ use Illuminate\Support\Str;
 class ImportCyberTrackerProject
 {
     /**
-     * Create a draft project and its form structure from a parsed CyberTracker payload.
-     * Never publishes the project automatically.
-     *
      * @param  array<string, mixed>  $parsed
      */
     public function execute(array $parsed, User $author, string $projectName, string $description = ''): Project
@@ -42,94 +39,100 @@ class ImportCyberTrackerProject
 
             /** @var ProjectForm $form */
             $form = $project->form()->create([]);
+            $required = $form->ensureRequiredScreens();
+            $start = $required['start'];
+            $worker = $required['worker'];
 
-            /** @var list<array<string, mixed>> $rawScreens */
-            $rawScreens = is_array($parsed['screens'] ?? null) ? $parsed['screens'] : [];
-            $screensByGuid = [];
-            foreach ($rawScreens as $raw) {
-                $guid = (string) ($raw['guid'] ?? '');
-                if ($guid !== '') {
-                    $screensByGuid[$guid] = $raw;
-                }
-            }
-
+            $rawScreens = array_values(is_array($parsed['screens'] ?? null) ? $parsed['screens'] : []);
             $startGuid = (string) ($parsed['start_screen_guid'] ?? '');
-            if ($startGuid === '' || ! isset($screensByGuid[$startGuid])) {
-                $startGuid = (string) ($rawScreens[0]['guid'] ?? '');
-            }
+            $sourceRoot = collect($rawScreens)->firstWhere('guid', $startGuid) ?? ($rawScreens[0] ?? null);
+            $sourceRootGuid = (string) ($sourceRoot['guid'] ?? '');
+            $screensByGuid = [];
+            $optionsByGuid = [];
+            $order = 2;
 
-            $visited = [];
-            $mainOrder = 0;
-
-            // Ensure first screen in main flow is TYPE_START
-            $firstScreen = $screensByGuid[$startGuid] ?? null;
-            if ($firstScreen !== null && ($firstScreen['type'] ?? '') === FormScreen::TYPE_START) {
-                $visited[$startGuid] = true;
-                $form->screens()->create([
-                    'type' => FormScreen::TYPE_START,
-                    'title' => $this->cleanTitle((string) ($firstScreen['title'] ?? 'Bienvenida')),
-                    'help_text' => trim((string) ($firstScreen['help_text'] ?? '')) ?: 'Toca «Comenzar» para iniciar el registro.',
-                    'is_required' => false,
-                    'is_return_point' => false,
-                    'options_display' => FormScreen::DISPLAY_TEXT_ONLY,
-                    'sort_order' => $mainOrder++,
-                ]);
-
-                $nextGuid = (string) ($firstScreen['next_screen_guid'] ?? '');
-                if ($nextGuid !== '' && isset($screensByGuid[$nextGuid])) {
-                    $this->importFlow(
-                        $form,
-                        $screensByGuid,
-                        $nextGuid,
-                        $visited,
-                        null,
-                        null,
-                        $mainOrder,
-                        0
-                    );
-                }
-            } else {
-                $form->screens()->create([
-                    'type' => FormScreen::TYPE_START,
-                    'title' => 'Bienvenida',
-                    'help_text' => 'Toca «Comenzar» para iniciar el registro.',
-                    'is_required' => false,
-                    'is_return_point' => false,
-                    'options_display' => FormScreen::DISPLAY_TEXT_ONLY,
-                    'sort_order' => $mainOrder++,
-                ]);
-
-                if ($startGuid !== '' && isset($screensByGuid[$startGuid])) {
-                    $this->importFlow(
-                        $form,
-                        $screensByGuid,
-                        $startGuid,
-                        $visited,
-                        null,
-                        null,
-                        $mainOrder,
-                        0
-                    );
-                }
-            }
-
-            // Append any unvisited screens to the main flow so no CyberTracker screen is silently dropped.
             foreach ($rawScreens as $raw) {
                 $guid = (string) ($raw['guid'] ?? '');
-                if ($guid === '' || isset($visited[$guid])) {
+                if ($guid === '') {
                     continue;
                 }
 
-                $this->importFlow(
-                    $form,
-                    $screensByGuid,
-                    $guid,
-                    $visited,
-                    null,
-                    null,
-                    $mainOrder,
-                    0
-                );
+                $screen = null;
+                if ($guid === $sourceRootGuid && ($raw['type'] ?? '') === FormScreen::TYPE_START) {
+                    $screen = $start;
+                    $screen->fill($this->screenAttributes($raw, 0));
+                    $screen->type = FormScreen::TYPE_START;
+                    $screen->is_required = false;
+                    $screen->is_return_point = false;
+                    $screen->next_screen_id = $worker->id;
+                    $screen->save();
+                } else {
+                    $screen = $form->screens()->create($this->screenAttributes($raw, $order++));
+                }
+
+                $screensByGuid[$guid] = $screen;
+
+                foreach (is_array($raw['options'] ?? null) ? $raw['options'] : [] as $optionIndex => $rawOption) {
+                    $option = $screen->options()->create([
+                        'label' => $this->cleanTitle((string) ($rawOption['label'] ?? 'Opción')),
+                        'source_guid' => filled($rawOption['guid'] ?? null) ? (string) $rawOption['guid'] : null,
+                        'source_type' => 'Translate__Links',
+                        'sort_order' => $optionIndex,
+                    ]);
+                    $optionsByGuid[$guid.'|'.(string) ($rawOption['guid'] ?? $optionIndex)] = $option;
+                }
+            }
+
+            foreach ($rawScreens as $raw) {
+                $guid = (string) ($raw['guid'] ?? '');
+                $screen = $screensByGuid[$guid] ?? null;
+                if (! $screen instanceof FormScreen) {
+                    continue;
+                }
+
+                if ($screen->isStart()) {
+                    $screen->next_screen_id = $worker->id;
+                } else {
+                    $target = $this->screenTarget($screensByGuid, (string) ($raw['next_screen_guid'] ?? ''));
+                    $screen->next_screen_id = $target?->id;
+                }
+                $screen->save();
+
+                foreach (is_array($raw['options'] ?? null) ? $raw['options'] : [] as $optionIndex => $rawOption) {
+                    $key = $guid.'|'.(string) ($rawOption['guid'] ?? $optionIndex);
+                    $option = $optionsByGuid[$key] ?? null;
+                    if (! $option instanceof FormScreenOption) {
+                        continue;
+                    }
+
+                    $target = $this->screenTarget($screensByGuid, (string) ($rawOption['target_screen_guid'] ?? ''));
+                    $option->target_screen_id = $target?->id;
+                    $option->save();
+                }
+
+                foreach (is_array($raw['save_buttons'] ?? null) ? $raw['save_buttons'] : [] as $buttonIndex => $rawButton) {
+                    $target = $this->screenTarget($screensByGuid, (string) ($rawButton['target_screen_guid'] ?? ''));
+                    $screen->buttons()->create([
+                        'label' => $this->cleanTitle((string) ($rawButton['label'] ?? 'Guardar')),
+                        'color' => filled($rawButton['color'] ?? null) ? (string) $rawButton['color'] : null,
+                        'target_screen_id' => $target?->id,
+                        'source_guid' => filled($rawButton['source_guid'] ?? null) ? (string) $rawButton['source_guid'] : null,
+                        'source_type' => filled($rawButton['source_type'] ?? null) ? (string) $rawButton['source_type'] : null,
+                        'sort_order' => $buttonIndex,
+                    ]);
+                }
+            }
+
+            $rootScreen = $screensByGuid[$sourceRootGuid] ?? null;
+            if ($rootScreen instanceof FormScreen) {
+                $worker->next_screen_id = $rootScreen->id;
+                $worker->save();
+
+                if ($rootScreen->id === $start->id) {
+                    $rootTarget = $this->screenTarget($screensByGuid, (string) ($sourceRoot['next_screen_guid'] ?? ''));
+                    $worker->next_screen_id = $rootTarget?->id;
+                    $worker->save();
+                }
             }
 
             return $project;
@@ -137,86 +140,44 @@ class ImportCyberTrackerProject
     }
 
     /**
-     * @param  array<string, array<string, mixed>>  $screensByGuid
-     * @param  array<string, bool>  $visited
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
      */
-    private function importFlow(
-        ProjectForm $form,
-        array $screensByGuid,
-        string $startGuid,
-        array &$visited,
-        ?int $branchOwnerScreenId,
-        ?int $branchOptionId,
-        int &$sortOrder,
-        int $depth
-    ): void {
-        if ($depth > 12) {
-            return;
+    private function screenAttributes(array $raw, int $order): array
+    {
+        $type = (string) ($raw['type'] ?? FormScreen::TYPE_UNKNOWN);
+        if (! array_key_exists($type, FormScreen::TYPE_OPTIONS)) {
+            $type = FormScreen::TYPE_UNKNOWN;
         }
 
-        $cursor = $startGuid;
+        return [
+            'type' => $type,
+            'source_guid' => filled($raw['guid'] ?? null) ? (string) $raw['guid'] : null,
+            'source_type' => filled($raw['source_type'] ?? null) ? (string) $raw['source_type'] : null,
+            'source_metadata' => [
+                'source_name' => (string) ($raw['source_name'] ?? ($raw['title'] ?? '')),
+                'controls' => is_array($raw['source_controls'] ?? null) ? $raw['source_controls'] : [],
+                'recognized_controls' => is_array($raw['controls'] ?? null) ? $raw['controls'] : [],
+            ],
+            'title' => $this->cleanTitle((string) ($raw['title'] ?? 'Pantalla')),
+            'help_text' => trim((string) ($raw['help_text'] ?? '')) ?: null,
+            'is_required' => false,
+            'is_return_point' => false,
+            'options_display' => FormScreen::DISPLAY_TEXT_ONLY,
+            'catalog_id' => null,
+            'min_value' => null,
+            'max_value' => null,
+            'max_photos' => $type === FormScreen::TYPE_PHOTO ? 1 : null,
+            'sort_order' => $order,
+        ];
+    }
 
-        while ($cursor !== '' && isset($screensByGuid[$cursor]) && ! isset($visited[$cursor])) {
-            $visited[$cursor] = true;
-            $raw = $screensByGuid[$cursor];
-
-            $type = (string) ($raw['type'] ?? FormScreen::TYPE_TEXT);
-            if ($type === FormScreen::TYPE_START) {
-                $type = FormScreen::TYPE_TEXT;
-            }
-            if (! array_key_exists($type, FormScreen::ADDABLE_TYPE_OPTIONS)) {
-                $type = FormScreen::TYPE_TEXT;
-            }
-
-            $screen = $form->screens()->create([
-                'branch_owner_screen_id' => $branchOwnerScreenId,
-                'branch_option_id' => $branchOptionId,
-                'type' => $type,
-                'title' => $this->cleanTitle((string) ($raw['title'] ?? 'Pantalla')),
-                'help_text' => trim((string) ($raw['help_text'] ?? '')) ?: null,
-                'is_required' => false,
-                'is_return_point' => (bool) ($raw['is_return_point'] ?? false),
-                'options_display' => FormScreen::DISPLAY_TEXT_ONLY,
-                'max_photos' => $type === FormScreen::TYPE_PHOTO ? 1 : null,
-                'sort_order' => $sortOrder++,
-            ]);
-
-            $options = is_array($raw['options'] ?? null) ? $raw['options'] : [];
-            if (in_array($type, [FormScreen::TYPE_SINGLE_CHOICE, FormScreen::TYPE_MULTIPLE_CHOICE, FormScreen::TYPE_LIST_WITH_QUANTITIES], true)) {
-                $optOrder = 0;
-                foreach ($options as $rawOption) {
-                    $label = $this->cleanTitle((string) ($rawOption['label'] ?? 'Opción'));
-                    /** @var FormScreenOption $option */
-                    $option = $screen->options()->create([
-                        'label' => $label,
-                        'sort_order' => $optOrder++,
-                    ]);
-
-                    $targetGuid = (string) ($rawOption['target_screen_guid'] ?? '');
-                    if (
-                        $type === FormScreen::TYPE_SINGLE_CHOICE
-                        && $targetGuid !== ''
-                        && isset($screensByGuid[$targetGuid])
-                        && ! isset($visited[$targetGuid])
-                    ) {
-                        $branchOrder = 0;
-                        $this->importFlow(
-                            $form,
-                            $screensByGuid,
-                            $targetGuid,
-                            $visited,
-                            (int) $screen->id,
-                            (int) $option->id,
-                            $branchOrder,
-                            $depth + 1
-                        );
-                    }
-                }
-            }
-
-            $nextGuid = (string) ($raw['next_screen_guid'] ?? '');
-            $cursor = ($nextGuid !== '' && isset($screensByGuid[$nextGuid])) ? $nextGuid : '';
-        }
+    /**
+     * @param  array<string, FormScreen>  $screensByGuid
+     */
+    private function screenTarget(array $screensByGuid, string $guid): ?FormScreen
+    {
+        return $guid !== '' ? ($screensByGuid[$guid] ?? null) : null;
     }
 
     private function cleanTitle(string $title): string

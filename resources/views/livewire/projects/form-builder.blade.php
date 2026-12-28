@@ -190,7 +190,7 @@
             </div>
 
             <p class="mt-2 text-[11px] leading-relaxed text-text/55">
-                Arrastra las pantallas para ordenar dentro de su flujo. La pantalla de inicio siempre va primero en el flujo principal.
+                Las conexiones del grafo no dependen del orden visual. Puedes reordenar esta lista para organizar el constructor.
             </p>
 
             <ul class="mt-4 space-y-2.5">
@@ -385,9 +385,9 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Mapa del formulario</p>
-                <h3 id="builder-flow-tree-title" class="mt-1 text-lg font-semibold text-text">Árbol del flujo</h3>
+                <h3 id="builder-flow-tree-title" class="mt-1 text-lg font-semibold text-text">Mapa del flujo</h3>
                 <p class="mt-1 max-w-2xl text-xs leading-relaxed text-text/60">
-                    Aquí ves el recorrido completo: el flujo principal y las ramas que salen de cada opción. Al terminar una rama se vuelve automáticamente al punto del flujo donde comenzó.
+                    Cada fila muestra pantalla, opción o botón y destino. Las convergencias son válidas y los ciclos de botones Guardar no son errores.
                 </p>
             </div>
 
@@ -421,7 +421,7 @@
             <div class="min-w-0" aria-live="polite">
                 <h4 class="text-sm font-semibold text-text">Diagnóstico del flujo</h4>
                 <p class="mt-1 text-xs leading-relaxed text-text/55">
-                    Revisamos pantallas inalcanzables, listas sin opciones y ciclos que impedirían terminar el formulario.
+                    Revisamos destinos inválidos, pantallas inalcanzables y listas sin opciones. Los ciclos producidos por botones Guardar son válidos.
                 </p>
 
                 @if ($flowIssues === [])

@@ -12,11 +12,16 @@ function normalizeDefinition(definition) {
             flowId,
             order: Number(raw.order ?? 0),
             type: String(raw.type ?? ''),
+            source_guid: raw.source_guid === null || raw.source_guid === undefined ? null : String(raw.source_guid),
             title: String(raw.title ?? ''),
             help: String(raw.help ?? ''),
             is_required: Boolean(raw.is_required),
             is_return_point: Boolean(raw.is_return_point),
             options: Array.isArray(raw.options) ? raw.options : [],
+            next_screen_id: raw.next_screen_id === null || raw.next_screen_id === undefined
+                ? null
+                : Number(raw.next_screen_id),
+            buttons: Array.isArray(raw.buttons) ? raw.buttons : [],
         };
 
         screensById[id] = screen;
@@ -108,6 +113,12 @@ function resolveNextScreenId(normalized, screenId, selectedOptionKey = null) {
     if (screen.type === 'single_choice' && selectedOptionKey !== null && selectedOptionKey !== undefined) {
         const selected = String(selectedOptionKey);
         const option = screen.options.find((candidate) => String(candidate.key) === selected);
+        const targetScreenId = Number(option?.target_screen_id);
+
+        if (Number.isInteger(targetScreenId) && normalized.screensById[targetScreenId]) {
+            return targetScreenId;
+        }
+
         const branchFlowId = option?.branch_flow_id;
 
         if (
@@ -117,6 +128,16 @@ function resolveNextScreenId(normalized, screenId, selectedOptionKey = null) {
         ) {
             return normalized.flowIds[branchFlowId][0];
         }
+    }
+
+    const directNext = Number(screen.next_screen_id);
+
+    if (Number.isInteger(directNext) && normalized.screensById[directNext]) {
+        return directNext;
+    }
+
+    if (definitionUsesGraph(normalized)) {
+        return null;
     }
 
     return nextAfterInFlow(
@@ -129,16 +150,30 @@ function resolveNextScreenId(normalized, screenId, selectedOptionKey = null) {
     );
 }
 
-function edgesForScreen(normalized, screen) {
-    const edges = new Set();
-    const nextId = nextAfterInFlow(
-        normalized.flowIds,
-        normalized.branchTrigger,
-        normalized.screensById,
-        screen.flowId,
-        screen.id,
-        new Set(),
+function definitionUsesGraph(normalized) {
+    return Object.values(normalized.screensById).some((screen) =>
+        screen.source_guid !== null
+        || (screen.type !== 'start' && screen.next_screen_id !== null)
+        || screen.buttons.length > 0
+        || screen.options.some((option) => option.target_screen_id !== null && option.target_screen_id !== undefined)
     );
+}
+
+function edgesForScreen(normalized, screen, { includeSaveButtons = false } = {}) {
+    const edges = new Set();
+    const directNext = Number(screen.next_screen_id);
+    const nextId = Number.isInteger(directNext) && normalized.screensById[directNext]
+        ? directNext
+        : definitionUsesGraph(normalized)
+          ? null
+          : nextAfterInFlow(
+              normalized.flowIds,
+              normalized.branchTrigger,
+              normalized.screensById,
+              screen.flowId,
+              screen.id,
+              new Set(),
+          );
 
     if (nextId !== null) {
         edges.add(nextId);
@@ -146,6 +181,12 @@ function edgesForScreen(normalized, screen) {
 
     if (screen.type === 'single_choice') {
         screen.options.forEach((option) => {
+            const target = Number(option?.target_screen_id);
+            if (Number.isInteger(target) && normalized.screensById[target]) {
+                edges.add(target);
+                return;
+            }
+
             const branchFlowId = option?.branch_flow_id;
 
             if (
@@ -154,6 +195,22 @@ function edgesForScreen(normalized, screen) {
                 && normalized.flowIds[branchFlowId].length > 0
             ) {
                 edges.add(normalized.flowIds[branchFlowId][0]);
+            }
+        });
+    }
+
+    screen.options.forEach((option) => {
+        const target = Number(option?.target_screen_id);
+        if (screen.type !== 'single_choice' && Number.isInteger(target) && normalized.screensById[target]) {
+            edges.add(target);
+        }
+    });
+
+    if (includeSaveButtons) {
+        screen.buttons.forEach((button) => {
+            const target = Number(button?.target_screen_id);
+            if (Number.isInteger(target) && normalized.screensById[target]) {
+                edges.add(target);
             }
         });
     }
@@ -191,7 +248,7 @@ export function analyzeFormFlow(definition) {
                 continue;
             }
 
-            edgesForScreen(normalized, currentScreen).forEach((nextId) => {
+            edgesForScreen(normalized, currentScreen, { includeSaveButtons: true }).forEach((nextId) => {
                 if (normalized.screensById[nextId] && !reachable.has(nextId)) {
                     reachable.add(nextId);
                     queue.push(nextId);
@@ -373,6 +430,12 @@ export function createFormFlow(definition) {
 
             this.history.push(current.id);
 
+            if (nextId !== null && this.screensById[nextId]?.type === 'start') {
+                this.start();
+
+                return true;
+            }
+
             if (nextId === null || !this.screensById[nextId]) {
                 this.completed = true;
 
@@ -389,12 +452,47 @@ export function createFormFlow(definition) {
             return true;
         },
 
+        goTo(screenId) {
+            const targetId = Number(screenId);
+            const target = this.screensById[targetId];
+
+            if (! target) {
+                return false;
+            }
+
+            if (target.type === 'start' && targetId === this.startScreenId) {
+                this.start();
+
+                return true;
+            }
+
+            if (this.currentScreenId !== null) {
+                this.history.push(this.currentScreenId);
+            }
+
+            this.currentScreenId = targetId;
+            this.completed = false;
+
+            if (! this.visitedScreenIds.includes(targetId)) {
+                this.visitedScreenIds.push(targetId);
+            }
+
+            return true;
+        },
+
         goBack() {
             if (this.history.length === 0) {
                 return false;
             }
 
             this.currentScreenId = this.history.pop();
+
+            if (this.screensById[this.currentScreenId]?.type === 'start') {
+                this.start();
+
+                return true;
+            }
+
             this.completed = false;
 
             return true;

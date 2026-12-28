@@ -118,6 +118,7 @@ const validationError = ref('');
 const photoError = ref('');
 const compressingPhoto = ref(false);
 const savingRecord = ref(false);
+const pendingSaveButton = ref(null);
 const draftSavedAt = ref(props.initialDraft?.updated_at || null);
 const totalScreens = Object.keys(runner.screensById).length;
 const visitedCount = ref(0);
@@ -344,6 +345,7 @@ function buildRecordPayload(status, gpsOverride = null) {
             visitedScreenIds: [...runner.visitedScreenIds],
             completed: Boolean(runner.completed),
         },
+        flow_path: runner.getPath(),
         gps: gpsPayload,
         captured_at: status === 'pending' ? now : (props.initialDraft?.captured_at || null),
         created_at: createdAt.value,
@@ -645,12 +647,15 @@ function validateCurrent() {
     return true;
 }
 
-async function finalizeSave({ allowBadGps = false } = {}) {
+async function finalizeSave({ allowBadGps = false, button = null } = {}) {
     if (savingRecord.value) {
         return;
     }
 
+    const actionButton = button || pendingSaveButton.value;
+
     if (!allowBadGps && gpsNeedsWarning.value) {
+        pendingSaveButton.value = actionButton;
         if (gpsDialogRef.value && !gpsDialogRef.value.open) {
             gpsDialogRef.value.showModal();
         }
@@ -663,21 +668,64 @@ async function finalizeSave({ allowBadGps = false } = {}) {
         const payload = buildRecordPayload('pending');
         await saveLocalRecord(payload);
 
-        savedPending.value = true;
         if (gpsDialogRef.value?.open) {
             gpsDialogRef.value.close();
         }
 
-        if (typeof stopGps === 'function') {
-            stopGps();
-            stopGps = null;
+        if (actionButton?.target_screen_id) {
+            const target = runner.getScreen(Number(actionButton.target_screen_id));
+            recordId.value = generateUuid();
+            createdAt.value = new Date().toISOString();
+            runner.answers = clonePlain(answers.value);
+            runner.goTo(Number(actionButton.target_screen_id));
+
+            if (target?.type === 'start') {
+                photosByScreen.value = {};
+                for (const url of photoObjectUrls.values()) {
+                    URL.revokeObjectURL(url);
+                }
+                photoObjectUrls.clear();
+            }
+
+            validationError.value = '';
+            photoError.value = '';
+            syncFromRunner();
+            persistDraftImmediate().catch(() => {});
+        } else {
+            savedPending.value = true;
+            if (typeof stopGps === 'function') {
+                stopGps();
+                stopGps = null;
+            }
+            emit('filling-change', false);
         }
 
         emit('record-saved');
-        emit('filling-change', false);
+        pendingSaveButton.value = null;
     } finally {
         savingRecord.value = false;
     }
+}
+
+async function saveWithButton(button) {
+    if (savingRecord.value || savedPending.value) {
+        return;
+    }
+
+    if (!validateCurrent()) {
+        return;
+    }
+
+    pendingSaveButton.value = button;
+    await finalizeSave({ allowBadGps: false, button });
+}
+
+function safeButtonStyle(button) {
+    const color = String(button?.color || '').trim();
+
+    return /^#[0-9a-f]{6,8}$/i.test(color) || /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+\s*)?\)$/i.test(color)
+        ? { backgroundColor: color, borderColor: color }
+        : {};
 }
 
 function onGpsDialogRetry() {
@@ -691,6 +739,7 @@ function onGpsDialogClose() {
     if (gpsDialogRef.value) {
         gpsDialogRef.value.returnValue = '';
     }
+    pendingSaveButton.value = null;
 }
 
 async function goNext() {
@@ -699,6 +748,13 @@ async function goNext() {
 
     runner.answers = clonePlain(answers.value);
     runner.goNext();
+    if (runner.getCurrentScreen()?.type === 'start') {
+        photosByScreen.value = {};
+        for (const url of photoObjectUrls.values()) {
+            URL.revokeObjectURL(url);
+        }
+        photoObjectUrls.clear();
+    }
     validationError.value = '';
     photoError.value = '';
     syncFromRunner();
@@ -725,6 +781,9 @@ async function goBack() {
     validationError.value = '';
     photoError.value = '';
     syncFromRunner();
+    if (runner.getCurrentScreen()?.type === 'start') {
+        photosByScreen.value = {};
+    }
     await persistDraftImmediate();
 }
 
@@ -1247,7 +1306,58 @@ onBeforeUnmount(() => {
                                     </button>
                                 </div>
                             </div>
+
                         </div>
+                    </div>
+
+                    <div v-else-if="currentScreen.type === 'save'" class="mt-5 space-y-3">
+                        <p
+                            v-if="!currentScreen.buttons?.length"
+                            class="rounded-2xl border-2 border-dashed border-border bg-background/40 px-4 py-6 text-center text-sm font-medium text-text/65"
+                        >
+                            Esta pantalla no tiene botones de guardado.
+                        </p>
+                        <button
+                            v-for="button in currentScreen.buttons || []"
+                            :key="button.id"
+                            type="button"
+                            :disabled="savingRecord"
+                            class="min-h-[58px] w-full rounded-2xl border-2 border-primary bg-primary px-5 py-3 text-base font-bold text-white shadow-soft-sm transition hover:opacity-90 disabled:opacity-60"
+                            :style="safeButtonStyle(button)"
+                            @click="saveWithButton(button)"
+                        >
+                            {{ savingRecord && pendingSaveButton?.id === button.id ? 'Guardando...' : button.label }}
+                        </button>
+                    </div>
+
+                    <div
+                        v-else-if="currentScreen.type === 'unknown'"
+                        class="mt-5 rounded-2xl border-2 border-warning/50 bg-warning/10 p-4 text-sm"
+                    >
+                        <p class="font-bold text-text">Control no reconocido</p>
+                        <p class="mt-1 font-mono text-xs text-text/70">
+                            {{ currentScreen.source_type || 'Type no disponible' }}
+                        </p>
+                        <p class="mt-1 text-xs text-text/65">
+                            {{ currentScreen.source_metadata?.source_name || currentScreen.title }}
+                        </p>
+                    </div>
+
+                    <div
+                        v-if="currentScreen.type !== 'save' && currentScreen.buttons?.length"
+                        class="mt-5 space-y-3 border-t border-border pt-5"
+                    >
+                        <button
+                            v-for="button in currentScreen.buttons"
+                            :key="`embedded-${button.id}`"
+                            type="button"
+                            :disabled="savingRecord"
+                            class="min-h-[58px] w-full rounded-2xl border-2 border-primary bg-primary px-5 py-3 text-base font-bold text-white shadow-soft-sm transition hover:opacity-90 disabled:opacity-60"
+                            :style="safeButtonStyle(button)"
+                            @click="saveWithButton(button)"
+                        >
+                            {{ button.label }}
+                        </button>
                     </div>
 
                     <!-- Return points -->
@@ -1297,7 +1407,7 @@ onBeforeUnmount(() => {
                 </button>
 
                 <button
-                    v-else
+                    v-else-if="currentScreen?.type !== 'save'"
                     type="button"
                     class="min-h-[56px] flex-1 rounded-2xl bg-primary px-6 py-3.5 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     @click="goNext"
