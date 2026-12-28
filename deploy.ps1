@@ -10,7 +10,8 @@
     3. Sube commits locales a GitHub (git push origin main).
     4. En el servidor ejecuta: git pull --ff-only origin main, composer install
        (solo si se pasa -ForceComposer, ya que vendor/ NO esta versionado en Git),
-       migraciones (solo si se pasa -Migrate), view:clear y config:clear.
+       migraciones (solo si se pasa -Migrate), el usuario administrador
+       (solo si se pasa -SeedAdmin), view:clear y config:clear.
     5. Sube /public/build compilado hacia el servidor via SCP (si no se paso -SkipBuild).
 
 .EXAMPLE
@@ -34,6 +35,10 @@
     Ejecuta solo una migracion especifica en produccion.
 
 .EXAMPLE
+    .\deploy.ps1 -Migrate -SeedAdmin
+    Ejecuta migraciones y crea el administrador definido en el .env del servidor.
+
+.EXAMPLE
     .\deploy.ps1 -DryRun
     Muestra los comandos sin ejecutar cambios reales.
 #>
@@ -41,6 +46,7 @@
 param(
     [switch]$ForceComposer,
     [switch]$Migrate,
+    [switch]$SeedAdmin,
     [string]$MigrationPath = '',
     [switch]$SkipBuild,
     [switch]$DryRun,
@@ -125,6 +131,9 @@ try {
         $remoteSteps += 'php ~/composer.phar install --no-dev --optimize-autoloader'
     }
 
+    $remoteSteps += 'php artisan view:clear'
+    $remoteSteps += 'php artisan config:clear'
+
     if ($Migrate) {
         if ($MigrationPath) {
             $remoteSteps += "php artisan migrate --path=$MigrationPath --force"
@@ -133,8 +142,9 @@ try {
         }
     }
 
-    $remoteSteps += 'php artisan view:clear'
-    $remoteSteps += 'php artisan config:clear'
+    if ($SeedAdmin) {
+        $remoteSteps += 'php artisan db:seed --class=AdminUserSeeder --force'
+    }
 
     $remoteCommand = $remoteSteps -join ' && '
 

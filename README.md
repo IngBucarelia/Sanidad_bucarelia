@@ -68,3 +68,26 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 ## Publicación y API
 
 Consulta la [guía de publicación y API v1](docs/api-v1.md) para conocer los permisos, límites y ejemplos de llamadas.
+
+## Usuario administrador en producción
+
+Define estas variables directamente en el archivo `.env` del servidor, sin agregarlas a Git:
+
+```dotenv
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=una-contrasena-segura
+```
+
+Para migrar y crear el administrador durante el despliegue, ejecuta:
+
+```powershell
+.\deploy.ps1 -Migrate -SeedAdmin
+```
+
+Si la base de datos ya está migrada, usa solo:
+
+```powershell
+.\deploy.ps1 -SeedAdmin
+```
+
+El proceso usa `AdminUserSeeder` después de limpiar la caché de configuración. Si el correo ya existe, el usuario y su contraseña no se modifican.
