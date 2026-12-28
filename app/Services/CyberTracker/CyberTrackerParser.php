@@ -502,10 +502,17 @@ class CyberTrackerParser
                 $controlName = trim($this->readNodeValue($control, 'Caption'))
                     ?: trim($this->readNodeValue($control, 'Name'))
                     ?: trim($this->readNodeValue($control, 'Text'));
+                $rawElements = $this->readNodeValue($control, 'Translate__Elements');
+                $elementGuids = $this->decodeElementsForKnown($rawElements, $elements);
+                $hasRecognizedElements = $elementGuids !== [];
+                $cleanElements = strtoupper((string) preg_replace('/\s+/', '', $rawElements));
+                $hasElementPayload = $cleanElements !== '' && trim($cleanElements, '0') !== '';
+                $rawLinks = $this->readNodeValue($control, 'Translate__Links');
                 $sourceControl = [
                     'type_guid' => $typeGuid ?? $rawType,
                     'type' => $typeGuid !== null ? substr($typeGuid, 1, 8) : '',
                     'name' => $controlName,
+                    'has_elements' => $hasRecognizedElements,
                 ];
 
                 if ($prefix === self::CONTROL_NAV) {
@@ -564,7 +571,7 @@ class CyberTrackerParser
                     if ($screenType === null) {
                         $screenType = FormScreen::TYPE_START;
                     }
-                } elseif ($prefix === self::CONTROL_LIST) {
+                } elseif ($prefix === self::CONTROL_LIST || $hasRecognizedElements || $hasElementPayload) {
                     $sourceControl['kind'] = 'list';
                     $recognizedControls[] = 'list';
                     $multiSelect = strtolower(trim($this->readNodeValue($control, 'MultiSelect')));
@@ -575,16 +582,15 @@ class CyberTrackerParser
                         $screenType = FormScreen::TYPE_SINGLE_CHOICE;
                     }
 
-                    $rawElements = $this->readNodeValue($control, 'Translate__Elements');
-                    if ($rawElements === '') {
-                        $rawElements = $this->readFirstControlValue($node, $controls, 'Translate__Elements');
+                    if ($hasElementPayload && ! $hasRecognizedElements) {
+                        $warnings[] = [
+                            'level' => 'warning',
+                            'screen' => $title,
+                            'code' => 'unrecognized_option_elements',
+                            'message' => "El control «{$controlName}» contiene Translate__Elements, pero no se pudieron relacionar sus elementos con Elements.xml. Se conserva como lista vacía, no como número.",
+                        ];
                     }
 
-                    $elementGuids = $this->decodeElementsForKnown($rawElements, $elements);
-                    $rawLinks = $this->readNodeValue($control, 'Translate__Links');
-                    if ($rawLinks === '') {
-                        $rawLinks = $this->readFirstControlValue($node, $controls, 'Translate__Links');
-                    }
                     $linksMap = $this->decodeLinksForKnown($rawLinks, $elements, $knownScreenGuids);
                     $cleanLinks = (string) preg_replace('/\s+/', '', $rawLinks);
                     $isZeroLinksPayload = $cleanLinks !== '' && trim($cleanLinks, '0') === '';
@@ -643,21 +649,39 @@ class CyberTrackerParser
                 } elseif ($prefix === self::CONTROL_DATE) {
                     $sourceControl['kind'] = 'date';
                     $recognizedControls[] = 'date';
-                    $screenType = FormScreen::TYPE_DATE;
+                    if (! in_array($screenType, [
+                        FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_MULTIPLE_CHOICE,
+                        FormScreen::TYPE_LIST_WITH_QUANTITIES,
+                    ], true)) {
+                        $screenType = FormScreen::TYPE_DATE;
+                    }
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_NUMBER) {
                     $sourceControl['kind'] = 'number';
                     $recognizedControls[] = 'number';
-                    $screenType = FormScreen::TYPE_NUMBER;
+                    if (! in_array($screenType, [
+                        FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_MULTIPLE_CHOICE,
+                        FormScreen::TYPE_LIST_WITH_QUANTITIES,
+                    ], true)) {
+                        $screenType = FormScreen::TYPE_NUMBER;
+                    }
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
                 } elseif ($prefix === self::CONTROL_TEXT) {
                     $sourceControl['kind'] = 'text';
                     $recognizedControls[] = 'text';
-                    $screenType = FormScreen::TYPE_TEXT;
+                    if (! in_array($screenType, [
+                        FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_MULTIPLE_CHOICE,
+                        FormScreen::TYPE_LIST_WITH_QUANTITIES,
+                    ], true)) {
+                        $screenType = FormScreen::TYPE_TEXT;
+                    }
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
@@ -777,26 +801,6 @@ class CyberTrackerParser
     private function looksLikeControl(DOMElement $element): bool
     {
         return $this->readNodeValue($element, 'Type') !== '';
-    }
-
-    /**
-     * @param  list<DOMElement>  $controls
-     */
-    private function readFirstControlValue(DOMElement $screen, array $controls, string $name): string
-    {
-        $value = $this->readNodeValue($screen, $name);
-        if ($value !== '') {
-            return $value;
-        }
-
-        foreach ($controls as $control) {
-            $value = $this->readNodeValue($control, $name);
-            if ($value !== '') {
-                return $value;
-            }
-        }
-
-        return '';
     }
 
     /**
