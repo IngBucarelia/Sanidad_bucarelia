@@ -24,9 +24,11 @@
         "workbox-strategies": "^7.4.1"
     },
     "dependencies": {
+        "buffer": "^6.0.3",
         "dexie": "^4.4.7",
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
+        "mdb-reader": "^4.0.0",
         "vue": "^3.5.48"
     }
 }

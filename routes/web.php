@@ -9,6 +9,7 @@ use App\Livewire\Catalogs\Show as CatalogShow;
 use App\Livewire\Dashboard;
 use App\Livewire\Projects\CreateWizard;
 use App\Livewire\Projects\Form as ProjectForm;
+use App\Livewire\Projects\ImportCyberTracker;
 use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
 use App\Livewire\Users\Index as UsersIndex;
@@ -46,6 +47,9 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:viewAny,App\Models\Project');
     Route::livewire('/projects/create', CreateWizard::class)
         ->name('projects.create')
+        ->middleware('can:create,App\Models\Project');
+    Route::livewire('/projects/import', ImportCyberTracker::class)
+        ->name('projects.import')
         ->middleware('can:create,App\Models\Project');
     Route::livewire('/projects/{project}/edit', ProjectForm::class)
         ->name('projects.edit')

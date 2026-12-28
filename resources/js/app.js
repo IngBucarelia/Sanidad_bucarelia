@@ -4,8 +4,10 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
+import { readCyberTrackerMdb } from './cybertracker-mdb';
 
 window.FormFlow = { analyzeFormFlow, createFormFlow };
+window.readCyberTrackerMdb = readCyberTrackerMdb;
 
 const cloneAnswers = (answers) => {
     try {
