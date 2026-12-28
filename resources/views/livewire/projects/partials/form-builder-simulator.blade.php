@@ -3,8 +3,8 @@
 @endphp
 
 <div
-    x-data="formFlowSimulator(@js($flowDefinition))"
-    wire:key="form-flow-simulator-{{ md5((string) json_encode($flowDefinition)) }}"
+    x-data="formFlowSimulator(@js($flowDefinition), @js($selectedScreenId ?? null))"
+    wire:key="form-flow-simulator-{{ md5((string) json_encode($flowDefinition)) }}-{{ (int) ($selectedScreenId ?? 0) }}"
     class="min-w-0"
 >
     <div class="mb-3 flex items-start justify-between gap-2">

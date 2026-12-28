@@ -1,3 +1,7 @@
+@assets
+    @vite('resources/js/cybertracker-mdb.js')
+@endassets
+
 <div
     class="space-y-6"
     x-data="{
@@ -11,7 +15,14 @@
 
             if (lower.endsWith('.mdb')) {
                 if (typeof window.readCyberTrackerMdb !== 'function') {
-                    $wire.setClientError('No se cargó el lector de archivos .mdb. Recarga la página e inténtalo de nuevo.');
+                    const loadErr = window.__cyberTrackerMdbError;
+                    console.error('[CyberTracker MDB] window.readCyberTrackerMdb no está disponible.', {
+                        type: typeof window.readCyberTrackerMdb,
+                        loaded: Boolean(window.__cyberTrackerMdbLoaded),
+                        error: loadErr || null,
+                    });
+                    const detail = loadErr?.message ? ` Detalle: ${loadErr.message}` : '';
+                    $wire.setClientError(`No se cargó el lector de archivos .mdb. Recarga la página e inténtalo de nuevo.${detail}`);
                     event.target.value = '';
                     return;
                 }
@@ -22,6 +33,7 @@
                         return $wire.previewFromXml(screensXml, elementsXml, sourceName);
                     })
                     .catch((error) => {
+                        console.error('[CyberTracker MDB] Error leyendo archivo .mdb:', error);
                         $wire.setClientError(error?.message || 'No se pudo leer el archivo .mdb.');
                     })
                     .finally(() => {
@@ -122,6 +134,10 @@
         @php
             $stats = $preview['stats'] ?? [];
             $warnings = $preview['warnings'] ?? [];
+            $generalWarnings = array_values(array_filter(
+                $warnings,
+                static fn (array $warning): bool => ($warning['code'] ?? '') !== 'unsupported_control'
+            ));
             $unsupportedControls = $preview['unsupported_controls'] ?? [];
             $screens = $preview['screens'] ?? [];
         @endphp
@@ -153,10 +169,10 @@
             </x-alert>
         @endif
 
-        @if (count($warnings) > 0)
-            <x-alert variant="warning" title="Advertencias de interpretación ({{ count($warnings) }})">
+        @if (count($generalWarnings) > 0)
+            <x-alert variant="warning" title="Advertencias de interpretación ({{ count($generalWarnings) }})">
                 <ul class="list-disc space-y-1 pl-5 text-xs">
-                    @foreach ($warnings as $warning)
+                    @foreach ($generalWarnings as $warning)
                         <li>
                             <strong>{{ $warning['screen'] }}</strong>: {{ $warning['message'] }}
                         </li>

@@ -1,5 +1,4 @@
 import { Buffer } from 'buffer';
-import MDBReader from 'mdb-reader/browser';
 
 if (typeof globalThis.Buffer === 'undefined') {
     globalThis.Buffer = Buffer;
@@ -7,6 +6,45 @@ if (typeof globalThis.Buffer === 'undefined') {
 
 if (typeof window !== 'undefined' && typeof window.Buffer === 'undefined') {
     window.Buffer = Buffer;
+}
+
+if (typeof globalThis.global === 'undefined') {
+    globalThis.global = globalThis;
+}
+
+if (typeof globalThis.process === 'undefined') {
+    globalThis.process = {
+        env: {},
+        browser: true,
+        version: '',
+        versions: {},
+        nextTick: (fn, ...args) => queueMicrotask(() => fn(...args)),
+    };
+}
+
+let cachedMDBReader = null;
+
+async function loadMDBReader() {
+    if (cachedMDBReader) {
+        return cachedMDBReader;
+    }
+
+    try {
+        const mod = await import('mdb-reader/browser');
+        const MDBReader = mod.default || mod.MDBReader || mod;
+
+        if (typeof MDBReader !== 'function') {
+            throw new Error('El módulo mdb-reader/browser no exportó un constructor válido.');
+        }
+
+        cachedMDBReader = MDBReader;
+
+        return cachedMDBReader;
+    } catch (err) {
+        window.__cyberTrackerMdbError = err;
+        console.error('[CyberTracker MDB] Error al cargar mdb-reader/browser:', err);
+        throw new Error(`No se pudo cargar mdb-reader: ${err?.message || err}`);
+    }
 }
 
 /**
@@ -24,8 +62,8 @@ async function inflateRawToString(bytes) {
 
             return decodeXmlBytes(new Uint8Array(buffer));
         } catch (err) {
-            // Fall back to trying standard deflate/raw handling errors clearly below.
-            throw new Error(`No se pudo descomprimir ZipData (deflate sin cabecera): ${err.message || err}`);
+            console.error('[CyberTracker MDB] Error al descomprimir ZipData:', err);
+            throw new Error(`No se pudo descomprimir ZipData (deflate sin cabecera): ${err?.message || err}`);
         }
     }
 
@@ -33,7 +71,7 @@ async function inflateRawToString(bytes) {
 }
 
 /**
- * Decode XML bytes (UTF-8, UTF-16LE, UTF-16BE, or Windows-1252 fallback).
+ * Decode XML bytes (UTF-8, UTF-16LE, UTF-16BE, or fallback).
  *
  * @param {Uint8Array} bytes
  * @returns {string}
@@ -92,6 +130,7 @@ export async function readCyberTrackerMdb(file) {
         throw new Error('Selecciona un archivo .mdb válido.');
     }
 
+    const MDBReader = await loadMDBReader();
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
@@ -99,7 +138,8 @@ export async function readCyberTrackerMdb(file) {
     try {
         reader = new MDBReader(buffer);
     } catch (err) {
-        throw new Error(`No se pudo abrir la base de datos .mdb: ${err.message || err}`);
+        console.error('[CyberTracker MDB] Error al abrir archivo .mdb:', err);
+        throw new Error(`No se pudo abrir la base de datos .mdb: ${err?.message || err}`);
     }
 
     const tableNames = reader.getTableNames();
@@ -149,6 +189,12 @@ export async function readCyberTrackerMdb(file) {
     };
 }
 
-if (typeof window !== 'undefined') {
-    window.readCyberTrackerMdb = readCyberTrackerMdb;
+function registerCyberTrackerMdbReader() {
+    if (typeof window !== 'undefined') {
+        window.readCyberTrackerMdb = readCyberTrackerMdb;
+        window.__cyberTrackerMdbLoaded = true;
+    }
 }
+
+registerCyberTrackerMdbReader();
+document.addEventListener('livewire:navigated', registerCyberTrackerMdbReader);

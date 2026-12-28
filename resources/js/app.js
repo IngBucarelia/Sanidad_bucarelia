@@ -4,10 +4,8 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
-import { readCyberTrackerMdb } from './cybertracker-mdb';
 
 window.FormFlow = { analyzeFormFlow, createFormFlow };
-window.readCyberTrackerMdb = readCyberTrackerMdb;
 
 const cloneAnswers = (answers) => {
     try {
@@ -45,9 +43,10 @@ const registerFormFlowSimulator = (Alpine) => {
 
     simulatorRegistered = true;
 
-    Alpine.data('formFlowSimulator', (definition) => ({
+    Alpine.data('formFlowSimulator', (definition, initialScreenId = null) => ({
         runner: null,
         definition: definition || { startScreenId: null, screens: [] },
+        initialScreenId: initialScreenId ? Number(initialScreenId) : null,
         currentScreen: null,
         currentScreenId: null,
         answers: {},
@@ -61,6 +60,14 @@ const registerFormFlowSimulator = (Alpine) => {
         init() {
             this.runner = createFormFlow(this.definition);
             this.totalScreens = Object.keys(this.runner.screensById).length;
+            if (this.initialScreenId && this.runner.screensById[this.initialScreenId]) {
+                this.runner.currentScreenId = this.initialScreenId;
+                this.runner.completed = false;
+                this.runner.history = [];
+                if (Array.isArray(this.runner.visitedScreenIds) && ! this.runner.visitedScreenIds.includes(this.initialScreenId)) {
+                    this.runner.visitedScreenIds = [this.initialScreenId];
+                }
+            }
             this.syncFromRunner();
         },
 

@@ -585,7 +585,9 @@ class CyberTrackerParser
                     }
                 } elseif ($prefix === self::CONTROL_IMAGE) {
                     $recognizedControls[] = 'image';
-                    $screenType = FormScreen::TYPE_PHOTO;
+                    if (! $hasCoverText && $screenType === null) {
+                        $screenType = FormScreen::TYPE_PHOTO;
+                    }
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
@@ -604,14 +606,33 @@ class CyberTrackerParser
                 }
             }
 
+            // If a cover screen has decorative image(s) (A25E984A) and cover text (F4D19E36) with no input control, keep it as start.
+            if ($hasCoverText && $screenType === FormScreen::TYPE_PHOTO) {
+                $screenType = FormScreen::TYPE_START;
+            }
+
             if ($screenType === null) {
                 $screenType = $hasCoverText ? FormScreen::TYPE_START : FormScreen::TYPE_TEXT;
                 if (! $hasSaveControl && ! $hasCoverText) {
+                    $detail = '';
+                    if ($controls === []) {
+                        $childTags = [];
+                        foreach ($node->childNodes as $c) {
+                            if ($c instanceof DOMElement) {
+                                $childTags[] = $c->localName ?: $c->nodeName;
+                            }
+                        }
+                        $uniqueTags = array_values(array_unique($childTags));
+                        if ($uniqueTags !== []) {
+                            $detail = ' (nodos hijos: '.implode(', ', array_slice($uniqueTags, 0, 8)).')';
+                        }
+                    }
+
                     $warnings[] = [
                         'level' => 'warning',
                         'screen' => $title,
                         'code' => 'fallback_screen_type',
-                        'message' => 'La pantalla no tiene un control de entrada reconocido; se importará como texto/nota.',
+                        'message' => 'La pantalla no tiene un control de entrada reconocido; se importará como texto/nota'.$detail.'.',
                     ];
                 }
             }
@@ -639,38 +660,49 @@ class CyberTrackerParser
     }
 
     /**
-     * Find control child elements inside a TctScreen node.
+     * Recursively find control elements inside a TctScreen node (supports Controls, List/Items, nested panels).
      *
      * @return list<DOMElement>
      */
     private function findControls(DOMElement $screenNode): array
     {
         $controls = [];
-
-        foreach ($screenNode->childNodes as $child) {
-            if (! $child instanceof DOMElement) {
-                continue;
-            }
-
-            $tag = strtolower($child->localName ?: $child->nodeName);
-
-            if ($tag === 'controls' || $tag === 'items' || $tag === 'children') {
-                foreach ($child->childNodes as $grandChild) {
-                    if ($grandChild instanceof DOMElement && $this->looksLikeControl($grandChild)) {
-                        $controls[] = $grandChild;
-                    }
-                }
-            } elseif ($this->looksLikeControl($child)) {
-                $controls[] = $child;
-            }
-        }
+        $this->collectControls($screenNode, $controls, true);
 
         return $controls;
     }
 
+    /**
+     * @param  list<DOMElement>  $controls
+     */
+    private function collectControls(DOMElement $node, array &$controls, bool $isRoot = false): void
+    {
+        foreach ($node->childNodes as $child) {
+            if (! $child instanceof DOMElement) {
+                continue;
+            }
+
+            // Never descend into a nested TctScreen definition.
+            if (! $isRoot && strcasecmp($this->readNodeValue($child, 'DataClass'), 'TctScreen') === 0) {
+                continue;
+            }
+
+            if ($this->looksLikeControl($child)) {
+                $controls[] = $child;
+            }
+
+            $this->collectControls($child, $controls, false);
+        }
+    }
+
     private function looksLikeControl(DOMElement $element): bool
     {
-        return $this->readNodeValue($element, 'Type') !== '';
+        $rawType = $this->readNodeValue($element, 'Type');
+        if ($rawType === '') {
+            return false;
+        }
+
+        return $this->normalizeGuid($rawType) !== null;
     }
 
     private function readNodeValue(DOMElement $element, string $name): string
