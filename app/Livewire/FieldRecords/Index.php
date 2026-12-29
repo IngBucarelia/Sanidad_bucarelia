@@ -1,0 +1,463 @@
+<?php
+
+namespace App\Livewire\FieldRecords;
+
+use App\Models\FieldReport;
+use App\Models\Project;
+use App\Models\Record;
+use App\Models\User;
+use App\Services\FieldReportService;
+use App\Services\ProjectRecordQueryService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('layouts.app', ['title' => 'Registros de campo'])]
+class Index extends Component
+{
+    use WithPagination;
+
+    public string $selectedProjectId = '';
+
+    public string $selectedReportId = '';
+
+    public string $dateFrom = '';
+
+    public string $dateTo = '';
+
+    public bool $editing = false;
+
+    #[Locked]
+    public ?int $editingReportId = null;
+
+    public string $reportName = '';
+
+    public string $reportDescription = '';
+
+    /**
+     * @var list<array{label: string, screen_ids: list<int|string>}>
+     */
+    public array $columns = [];
+
+    public string $feedbackType = 'success';
+
+    public string $feedbackMessage = '';
+
+    public int $feedbackKey = 0;
+
+    public function boot(): void
+    {
+        $this->authorize('viewAny', FieldReport::class);
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+        $projectId = (int) request()->query('project', 0);
+
+        if (! $user instanceof User || $projectId <= 0) {
+            return;
+        }
+
+        $project = Project::visibleTo($user)->find($projectId);
+
+        if ($project === null) {
+            return;
+        }
+
+        $this->selectedProjectId = (string) $project->id;
+        $reportId = (int) request()->query('report', 0);
+
+        if ($reportId > 0) {
+            $report = $project->fieldReports()->with('columns')->find($reportId);
+
+            if ($report !== null && $user->can('view', $report)) {
+                $this->selectedReportId = (string) $report->id;
+            }
+        }
+    }
+
+    public function updatedSelectedProjectId(): void
+    {
+        $this->selectedReportId = '';
+        $this->dateFrom = '';
+        $this->dateTo = '';
+        $this->cancelEditor(false);
+        $this->resetPage();
+    }
+
+    public function updatedSelectedReportId(): void
+    {
+        $this->cancelEditor(false);
+        $this->resetPage();
+    }
+
+    public function updatedDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDateTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function selectReport(int $reportId): void
+    {
+        $report = $this->findSelectedProjectReport($reportId);
+
+        if ($report === null) {
+            return;
+        }
+
+        $this->authorize('view', $report);
+        $this->selectedReportId = (string) $report->id;
+        $this->cancelEditor(false);
+        $this->resetPage();
+    }
+
+    public function startCreateReport(): void
+    {
+        $project = $this->selectedProject();
+
+        if ($project === null) {
+            $this->showFeedback('error', 'Selecciona un proyecto válido antes de crear el reporte.');
+
+            return;
+        }
+
+        $this->authorize('create', [FieldReport::class, $project]);
+        $this->resetValidation();
+        $this->editingReportId = null;
+        $this->reportName = '';
+        $this->reportDescription = '';
+        $this->columns = [$this->emptyColumn()];
+        $this->editing = true;
+        $this->selectedReportId = '';
+    }
+
+    public function startEditReport(): void
+    {
+        $report = $this->selectedReport();
+
+        if ($report === null) {
+            return;
+        }
+
+        $this->authorize('update', $report);
+        $this->resetValidation();
+        $this->editingReportId = $report->id;
+        $this->reportName = $report->name;
+        $this->reportDescription = $report->description ?? '';
+        $this->columns = $report->columns->map(fn ($column): array => [
+            'label' => $column->label,
+            'screen_ids' => array_map('intval', $column->screen_ids),
+        ])->values()->all();
+        $this->editing = true;
+    }
+
+    public function addColumn(): void
+    {
+        $this->columns[] = $this->emptyColumn();
+    }
+
+    public function removeColumn(int $index): void
+    {
+        if (! array_key_exists($index, $this->columns) || count($this->columns) <= 1) {
+            return;
+        }
+
+        unset($this->columns[$index]);
+        $this->columns = array_values($this->columns);
+        $this->resetValidation();
+    }
+
+    public function moveColumnUp(int $index): void
+    {
+        if ($index <= 0 || ! array_key_exists($index, $this->columns)) {
+            return;
+        }
+
+        [$this->columns[$index - 1], $this->columns[$index]] = [
+            $this->columns[$index],
+            $this->columns[$index - 1],
+        ];
+    }
+
+    public function moveColumnDown(int $index): void
+    {
+        if (! array_key_exists($index, $this->columns) || $index >= count($this->columns) - 1) {
+            return;
+        }
+
+        [$this->columns[$index], $this->columns[$index + 1]] = [
+            $this->columns[$index + 1],
+            $this->columns[$index],
+        ];
+    }
+
+    public function saveReport(FieldReportService $service): void
+    {
+        $project = $this->selectedProject();
+
+        if ($project === null) {
+            $this->showFeedback('error', 'El proyecto seleccionado ya no está disponible.');
+
+            return;
+        }
+
+        $target = null;
+
+        if ($this->editingReportId !== null) {
+            $target = FieldReport::query()
+                ->where('project_id', $project->id)
+                ->with('project')
+                ->find($this->editingReportId);
+
+            if ($target === null) {
+                $this->showFeedback('error', 'El reporte que intentas editar ya no está disponible.');
+                $this->cancelEditor();
+
+                return;
+            }
+
+            $this->authorize('update', $target);
+        } else {
+            $this->authorize('create', [FieldReport::class, $project]);
+        }
+
+        $this->reportName = trim($this->reportName);
+        $this->reportDescription = trim($this->reportDescription);
+        $this->columns = array_values(array_map(fn (mixed $column): array => is_array($column)
+            ? [
+                'label' => trim(is_scalar($column['label'] ?? null) ? (string) $column['label'] : ''),
+                'screen_ids' => is_array($column['screen_ids'] ?? null)
+                    ? array_values($column['screen_ids'])
+                    : [],
+            ]
+            : [
+                'label' => '',
+                'screen_ids' => [],
+            ], $this->columns));
+
+        $screenIds = array_map('intval', array_keys($service->screensForProject($project)));
+
+        $validated = $this->validate([
+            'reportName' => [
+                'required',
+                'string',
+                'max:120',
+                Rule::unique('field_reports', 'name')
+                    ->where('project_id', $project->id)
+                    ->ignore($this->editingReportId),
+            ],
+            'reportDescription' => ['nullable', 'string', 'max:1000'],
+            'columns' => ['required', 'array', 'min:1', 'max:50'],
+            'columns.*.label' => ['required', 'string', 'max:120', 'distinct'],
+            'columns.*.screen_ids' => ['required', 'array', 'min:1'],
+            'columns.*.screen_ids.*' => ['required', 'integer', Rule::in($screenIds)],
+        ], [
+            'reportName.unique' => 'Este proyecto ya tiene un reporte con ese nombre.',
+            'columns.min' => 'Agrega al menos una columna al reporte.',
+            'columns.*.label.distinct' => 'Los títulos de las columnas deben ser diferentes.',
+            'columns.*.screen_ids.required' => 'Selecciona al menos una pantalla para esta columna.',
+            'columns.*.screen_ids.min' => 'Selecciona al menos una pantalla para esta columna.',
+            'columns.*.screen_ids.*.in' => 'La pantalla seleccionada ya no pertenece al formulario del proyecto.',
+        ]);
+
+        $report = DB::transaction(function () use ($project, $target, $validated): FieldReport {
+            $report = $target ?? new FieldReport;
+            $report->project_id = $project->id;
+            $report->name = $validated['reportName'];
+            $report->description = ($validated['reportDescription'] ?? null) ?: null;
+
+            if (! $report->exists) {
+                $report->created_by = auth()->id();
+            }
+
+            $report->save();
+            $report->columns()->delete();
+
+            foreach ($validated['columns'] as $index => $column) {
+                $report->columns()->create([
+                    'label' => $column['label'],
+                    'screen_ids' => array_map('intval', $column['screen_ids']),
+                    'sort_order' => $index,
+                ]);
+            }
+
+            return $report;
+        });
+
+        $wasEditing = $target !== null;
+        $this->editing = false;
+        $this->editingReportId = null;
+        $this->selectedReportId = (string) $report->id;
+        $this->resetPage();
+        $this->showFeedback(
+            'success',
+            $wasEditing ? 'Reporte actualizado correctamente.' : 'Reporte creado correctamente.',
+        );
+    }
+
+    public function cancelEditor(bool $clearFeedback = true): void
+    {
+        $this->editing = false;
+        $this->editingReportId = null;
+        $this->reportName = '';
+        $this->reportDescription = '';
+        $this->columns = [];
+        $this->resetValidation();
+
+        if ($clearFeedback) {
+            $this->feedbackMessage = '';
+        }
+    }
+
+    public function deleteReport(): void
+    {
+        $report = $this->selectedReport();
+
+        if ($report === null) {
+            $this->showFeedback('error', 'El reporte seleccionado ya no está disponible.');
+
+            return;
+        }
+
+        $this->authorize('delete', $report);
+        $report->delete();
+        $this->selectedReportId = '';
+        $this->cancelEditor(false);
+        $this->showFeedback('success', 'Reporte eliminado correctamente.');
+    }
+
+    public function clearDateFilters(): void
+    {
+        $this->dateFrom = '';
+        $this->dateTo = '';
+        $this->resetPage();
+    }
+
+    public function render(FieldReportService $reportService, ProjectRecordQueryService $recordService): View
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            abort(403);
+        }
+
+        $projects = Project::visibleTo($user)
+            ->orderBy('name')
+            ->get(['id', 'name', 'status']);
+
+        $project = $this->selectedProject();
+        $reports = collect();
+        $selectedReport = null;
+        $screens = [];
+        $records = null;
+        $reportRows = collect();
+        $canCreate = false;
+        $canUpdate = false;
+        $canDelete = false;
+        $canExport = false;
+
+        if ($project !== null) {
+            $reports = $project->fieldReports()
+                ->withCount('columns')
+                ->get();
+
+            if ($this->editing) {
+                $screens = $reportService->screensForProject($project);
+            }
+
+            $canCreate = $user->can('create', [FieldReport::class, $project]);
+            $selectedReport = $this->selectedReport();
+
+            if ($selectedReport !== null && ! $this->editing) {
+                $canUpdate = $user->can('update', $selectedReport);
+                $canDelete = $user->can('delete', $selectedReport);
+                $canExport = $user->can('exportRecords', $project);
+                $records = $recordService->buildQuery($project, [
+                    'date_from' => $this->dateFrom,
+                    'date_to' => $this->dateTo,
+                ])->paginate(25);
+                $reportRows = collect($records->items())
+                    ->map(fn (Record $record): array => $reportService->formatRecord($record, $selectedReport));
+            }
+        }
+
+        return view('livewire.field-records.index', [
+            'projects' => $projects,
+            'project' => $project,
+            'reports' => $reports,
+            'selectedReport' => $selectedReport,
+            'screens' => $screens,
+            'records' => $records,
+            'reportRows' => $reportRows,
+            'canCreate' => $canCreate,
+            'canUpdate' => $canUpdate,
+            'canDelete' => $canDelete,
+            'canExport' => $canExport,
+            'hasDateFilters' => $this->dateFrom !== '' || $this->dateTo !== '',
+        ]);
+    }
+
+    private function selectedProject(): ?Project
+    {
+        $user = auth()->user();
+        $projectId = (int) $this->selectedProjectId;
+
+        if (! $user instanceof User || $projectId <= 0) {
+            return null;
+        }
+
+        return Project::visibleTo($user)->find($projectId);
+    }
+
+    private function selectedReport(): ?FieldReport
+    {
+        $report = $this->findSelectedProjectReport((int) $this->selectedReportId);
+        $user = auth()->user();
+
+        if ($report === null || ! $user instanceof User || ! $user->can('view', $report)) {
+            return null;
+        }
+
+        return $report;
+    }
+
+    private function findSelectedProjectReport(int $reportId): ?FieldReport
+    {
+        $project = $this->selectedProject();
+
+        if ($project === null || $reportId <= 0) {
+            return null;
+        }
+
+        return $project->fieldReports()
+            ->with(['columns', 'project'])
+            ->find($reportId);
+    }
+
+    /**
+     * @return array{label: string, screen_ids: list<never>}
+     */
+    private function emptyColumn(): array
+    {
+        return [
+            'label' => '',
+            'screen_ids' => [],
+        ];
+    }
+
+    private function showFeedback(string $type, string $message): void
+    {
+        $this->feedbackType = $type;
+        $this->feedbackMessage = $message;
+        $this->feedbackKey++;
+    }
+}

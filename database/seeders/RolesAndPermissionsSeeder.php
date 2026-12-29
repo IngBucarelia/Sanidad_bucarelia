@@ -38,6 +38,10 @@ class RolesAndPermissionsSeeder extends Seeder
             $permissionModels['forms.manage']->id,
             $permissionModels['records.view']->id,
             $permissionModels['records.export']->id,
+            $permissionModels['field_reports.view']->id,
+            $permissionModels['field_reports.create']->id,
+            $permissionModels['field_reports.update']->id,
+            $permissionModels['field_reports.delete']->id,
         ]);
     }
 }

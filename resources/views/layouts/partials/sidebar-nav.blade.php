@@ -4,6 +4,7 @@
     $canViewUsers = auth()->user()?->can('viewAny', \App\Models\User::class) ?? false;
     $canViewCatalogs = auth()->user()?->can('viewAny', \App\Models\Catalog::class) ?? false;
     $canViewRoles = auth()->user()?->can('viewAny', \App\Models\Role::class) ?? false;
+    $canViewFieldReports = auth()->user()?->can('viewAny', \App\Models\FieldReport::class) ?? false;
 
     $sections = array_filter([
         'Principal' => [
@@ -21,11 +22,12 @@
                 'active' => request()->routeIs('projects.*'),
                 'icon' => 'projects',
             ] : null,
-            [
+            $canViewFieldReports ? [
                 'label' => 'Registros de campo',
+                'route' => 'field-records.index',
+                'active' => request()->routeIs('field-records.*', 'field-reports.*'),
                 'icon' => 'clipboard',
-                'disabled' => true,
-            ],
+            ] : null,
         ])),
         'Administración' => array_values(array_filter([
             $canViewCatalogs ? [
@@ -121,6 +123,9 @@
                                                 @break
                                             @case('projects')
                                                 <path d="M3.75 6.75c0-.99.81-1.8 1.8-1.8h3.94c.6 0 1.17.24 1.59.66l1.56 1.56c.42.42.99.66 1.59.66h5.02c.99 0 1.8.81 1.8 1.8v7.62c0 .99-.81 1.8-1.8 1.8H5.55c-.99 0-1.8-.81-1.8-1.8V6.75Z" />
+                                                @break
+                                            @case('clipboard')
+                                                <path d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
                                                 @break
                                             @case('catalog')
                                                 <path d="M4.5 5.25A1.5 1.5 0 0 1 6 3.75h11.25A1.5 1.5 0 0 1 18.75 5.25v13.5H6a1.5 1.5 0 0 1-1.5-1.5V5.25Zm3 .75h8.25M7.5 9h8.25M7.5 12h8.25M7.5 15h5.25" />

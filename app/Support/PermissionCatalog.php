@@ -43,6 +43,15 @@ final class PermissionCatalog
                 'records.export' => 'Exportar registros de proyectos',
             ],
         ],
+        'field_reports' => [
+            'label' => 'Reportes de registros de campo',
+            'permissions' => [
+                'field_reports.view' => 'Ver reportes de registros de campo',
+                'field_reports.create' => 'Crear reportes de registros de campo',
+                'field_reports.update' => 'Editar reportes de registros de campo',
+                'field_reports.delete' => 'Eliminar reportes de registros de campo',
+            ],
+        ],
         'catalogs' => [
             'label' => 'Catálogos',
             'permissions' => [

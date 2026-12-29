@@ -1,12 +1,17 @@
 <?php
 
+use App\Http\Controllers\FieldReportExportController;
+use App\Http\Controllers\ProjectRecordExportController;
+use App\Http\Controllers\PwaController;
+use App\Http\Middleware\RedirectInsecurePwaRequests;
+use App\Livewire\Account\Tokens;
 use App\Livewire\Auth\ForgotPassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\ResetPassword;
-use App\Livewire\Account\Tokens;
 use App\Livewire\Catalogs\Index as CatalogsIndex;
 use App\Livewire\Catalogs\Show as CatalogShow;
 use App\Livewire\Dashboard;
+use App\Livewire\FieldRecords\Index as FieldRecordsIndex;
 use App\Livewire\Projects\CreateWizard;
 use App\Livewire\Projects\Form as ProjectForm;
 use App\Livewire\Projects\ImportCyberTracker;
@@ -14,9 +19,6 @@ use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
 use App\Livewire\Roles\Index as RolesIndex;
 use App\Livewire\Users\Index as UsersIndex;
-use App\Http\Middleware\RedirectInsecurePwaRequests;
-use App\Http\Controllers\ProjectRecordExportController;
-use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +45,11 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::livewire('/account/tokens', Tokens::class)->name('account.tokens');
     Route::livewire('/dashboard', Dashboard::class)->name('dashboard');
+    Route::livewire('/field-records', FieldRecordsIndex::class)
+        ->name('field-records.index')
+        ->middleware('can:viewAny,App\Models\FieldReport');
+    Route::get('/field-reports/{fieldReport}/export.csv', FieldReportExportController::class)
+        ->name('field-reports.export');
     Route::livewire('/users', UsersIndex::class)
         ->name('users.index')
         ->middleware('can:viewAny,App\Models\User');
