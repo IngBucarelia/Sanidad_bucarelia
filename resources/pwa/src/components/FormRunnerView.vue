@@ -129,8 +129,6 @@ let stopGps = null;
 
 // Native modal dialog for GPS warning before final save
 const gpsDialogRef = ref(null);
-const choiceNumberDialogRef = ref(null);
-const choiceNumberInputRef = ref(null);
 const fileInputRef = ref(null);
 
 // Object URLs for option images & captured photos — revoked on unmount.
@@ -187,7 +185,6 @@ function getCapturedPhotoUrl(photo) {
 }
 
 function syncFromRunner() {
-    closeChoiceNumberDialog();
     currentScreen.value = runner.getCurrentScreen();
     answers.value = clonePlain(runner.answers);
     ensureQuantityAnswers();
@@ -274,18 +271,6 @@ const numberHint = computed(() => {
     if (hasMax) return `Máximo ${screen.max}`;
 
     return '';
-});
-
-const choiceOptionLabel = computed(() => {
-    const screen = currentScreen.value;
-    if (!screen) return 'la opción elegida';
-
-    const answer = answers.value[screen.id];
-    const selectedKey = answer && typeof answer === 'object' && !Array.isArray(answer)
-        ? String(answer.option ?? '')
-        : '';
-
-    return screen.options?.find((option) => String(option.key) === selectedKey)?.label || 'la opción elegida';
 });
 
 const currentScreenPhotos = computed(() => {
@@ -479,29 +464,16 @@ function chooseSingle(key) {
     scheduleDraftSave();
 
     if (currentScreen.value.type === 'single_choice_with_number') {
-        openChoiceNumberDialog();
+        focusChoiceNumberInput();
     }
 }
 
-async function openChoiceNumberDialog() {
-    if (!choiceNumberDialogRef.value || choiceNumberDialogRef.value.open) {
-        return;
-    }
-
-    choiceNumberDialogRef.value.showModal();
+async function focusChoiceNumberInput() {
     await nextTick();
-    choiceNumberInputRef.value?.focus();
-}
-
-function closeChoiceNumberDialog() {
-    if (choiceNumberDialogRef.value?.open) {
-        choiceNumberDialogRef.value.close();
-    }
-}
-
-function onChoiceNumberDialogClose() {
-    if (choiceNumberDialogRef.value) {
-        choiceNumberDialogRef.value.returnValue = '';
+    const input = document.getElementById(`choice-number-${currentScreen.value?.id}`);
+    if (input) {
+        input.focus();
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 }
 
@@ -668,7 +640,7 @@ function validateCurrent() {
         if (!validateChoiceNumberAnswer()) {
             const answer = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
             if (String(answer.option ?? '').trim() !== '') {
-                openChoiceNumberDialog();
+                focusChoiceNumberInput();
             }
             return false;
         }
@@ -820,12 +792,6 @@ function validateChoiceNumberAnswer() {
         },
     };
     return true;
-}
-
-function confirmChoiceNumber() {
-    if (validateChoiceNumberAnswer()) {
-        closeChoiceNumberDialog();
-    }
 }
 
 async function finalizeSave({ allowBadGps = false, button = null } = {}) {
@@ -1277,62 +1243,90 @@ onBeforeUnmount(() => {
                                 : 'grid-cols-1'
                         "
                     >
-                        <button
-                            v-for="option in currentScreen.options"
-                            :key="option.key"
-                            type="button"
-                            :aria-pressed="isChosen(option.key)"
-                            class="flex min-h-[64px] items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 active:scale-[0.99]"
-                            :class="[
-                                isChosen(option.key)
-                                    ? 'border-primary bg-primary/12 text-text shadow-soft-sm'
-                                    : 'border-border bg-surface text-text hover:border-primary/50 hover:bg-background/70',
-                                currentScreen.options_display === 'icon_only' ? 'flex-col justify-center text-center' : '',
-                            ]"
-                            @click="
-                                currentScreen.type === 'multiple_choice'
-                                    ? toggleMulti(option.key)
-                                    : chooseSingle(option.key)
-                            "
-                        >
-                            <img
-                                v-if="showOptionMedia(option) && getOptionImageUrl(option)"
-                                :src="getOptionImageUrl(option)"
-                                :alt="option.label || 'Opción'"
-                                class="h-16 w-16 shrink-0 rounded-xl border border-border object-cover"
-                            />
-                            <span
-                                v-else-if="showOptionMedia(option) && option.icon"
-                                class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-background text-3xl"
-                                aria-hidden="true"
-                            >
-                                {{ iconSymbol(option.icon) }}
-                            </span>
-
-                            <span v-if="showOptionLabel(option)" class="min-w-0 flex-1 text-base font-bold leading-snug">
-                                <span>{{ option.label }}</span>
-                                <span
-                                    v-if="currentScreen.type === 'single_choice_with_number' && isChosen(option.key)"
-                                    class="mt-1 block text-xs font-semibold"
-                                    :class="choiceNumberValue() === '' ? 'text-danger' : 'text-primary'"
-                                >
-                                    {{ choiceNumberValue() === '' ? 'Toca para agregar el valor' : `Valor: ${choiceNumberValue()}` }}
-                                </span>
-                            </span>
-
-                            <span
-                                v-if="currentScreen.options_display !== 'icon_only'"
-                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold"
-                                :class="
+                        <template v-for="option in currentScreen.options" :key="option.key">
+                            <button
+                                type="button"
+                                :aria-pressed="isChosen(option.key)"
+                                class="flex min-h-[64px] items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 active:scale-[0.99]"
+                                :class="[
                                     isChosen(option.key)
-                                        ? 'border-primary bg-primary text-white'
-                                        : 'border-border bg-surface text-transparent'
+                                        ? 'border-primary bg-primary/12 text-text shadow-soft-sm'
+                                        : 'border-border bg-surface text-text hover:border-primary/50 hover:bg-background/70',
+                                    currentScreen.options_display === 'icon_only' ? 'flex-col justify-center text-center' : '',
+                                ]"
+                                @click="
+                                    currentScreen.type === 'multiple_choice'
+                                        ? toggleMulti(option.key)
+                                        : chooseSingle(option.key)
                                 "
-                                aria-hidden="true"
                             >
-                                ✓
-                            </span>
-                        </button>
+                                <img
+                                    v-if="showOptionMedia(option) && getOptionImageUrl(option)"
+                                    :src="getOptionImageUrl(option)"
+                                    :alt="option.label || 'Opción'"
+                                    class="h-16 w-16 shrink-0 rounded-xl border border-border object-cover"
+                                />
+                                <span
+                                    v-else-if="showOptionMedia(option) && option.icon"
+                                    class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-background text-3xl"
+                                    aria-hidden="true"
+                                >
+                                    {{ iconSymbol(option.icon) }}
+                                </span>
+
+                                <span v-if="showOptionLabel(option)" class="min-w-0 flex-1 text-base font-bold leading-snug">
+                                    {{ option.label }}
+                                </span>
+
+                                <span
+                                    v-if="currentScreen.options_display !== 'icon_only'"
+                                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold"
+                                    :class="
+                                        isChosen(option.key)
+                                            ? 'border-primary bg-primary text-white'
+                                            : 'border-border bg-surface text-transparent'
+                                    "
+                                    aria-hidden="true"
+                                >
+                                    ✓
+                                </span>
+                            </button>
+
+                            <div
+                                v-if="currentScreen.type === 'single_choice_with_number' && isChosen(option.key)"
+                                class="col-span-full rounded-2xl border-2 border-primary/25 bg-primary/5 p-4"
+                            >
+                                <label
+                                    :for="`choice-number-${currentScreen.id}`"
+                                    class="block text-sm font-bold text-text"
+                                >
+                                    Valor para {{ option.label }}
+                                </label>
+                                <input
+                                    :id="`choice-number-${currentScreen.id}`"
+                                    :value="choiceNumberValue()"
+                                    type="number"
+                                    step="any"
+                                    inputmode="decimal"
+                                    :min="currentScreen.min ?? undefined"
+                                    :max="currentScreen.max ?? undefined"
+                                    class="mt-2 min-h-[60px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-4 text-xl font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                                    placeholder="Escribe el valor"
+                                    @input="setChoiceNumber($event.target.value)"
+                                    @keydown.enter.prevent="validateChoiceNumberAnswer()"
+                                />
+                                <p v-if="numberHint" class="mt-2 text-sm font-medium text-text/65">
+                                    {{ numberHint }}
+                                </p>
+                                <p
+                                    v-if="validationError"
+                                    role="alert"
+                                    class="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-bold text-danger"
+                                >
+                                    {{ validationError }}
+                                </p>
+                            </div>
+                        </template>
 
                     </div>
 
@@ -1583,67 +1577,6 @@ onBeforeUnmount(() => {
                 </button>
             </div>
         </div>
-
-        <dialog
-            ref="choiceNumberDialogRef"
-            aria-labelledby="choice-number-dialog-title"
-            class="m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto rounded-3xl border-2 border-primary bg-surface p-6 text-text shadow-soft"
-            @close="onChoiceNumberDialogClose"
-        >
-            <p class="text-xs font-bold uppercase tracking-[0.12em] text-primary">Opción seleccionada</p>
-            <h1 id="choice-number-dialog-title" class="mt-1 break-words text-xl font-bold text-text">
-                {{ choiceOptionLabel }}
-            </h1>
-
-            <label
-                :for="`choice-number-${currentScreen?.id ?? 'selected'}`"
-                class="mt-5 block text-sm font-bold text-text"
-            >
-                Valor de la opción elegida
-            </label>
-            <input
-                ref="choiceNumberInputRef"
-                :id="`choice-number-${currentScreen?.id ?? 'selected'}`"
-                :value="choiceNumberValue()"
-                type="number"
-                step="any"
-                inputmode="decimal"
-                :min="currentScreen?.min ?? undefined"
-                :max="currentScreen?.max ?? undefined"
-                class="mt-2 min-h-[60px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-4 text-xl font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
-                placeholder="Escribe el valor"
-                @input="setChoiceNumber($event.target.value)"
-                @keydown.enter.prevent="confirmChoiceNumber"
-            />
-            <p v-if="numberHint" class="mt-2 text-sm font-medium text-text/65">
-                {{ numberHint }}
-            </p>
-            <p
-                v-if="validationError"
-                role="alert"
-                class="mt-3 rounded-2xl border-2 border-danger/30 bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
-            >
-                {{ validationError }}
-            </p>
-
-            <div class="mt-6 flex gap-2.5">
-                <form method="dialog" class="flex-1">
-                    <button
-                        type="submit"
-                        class="min-h-[50px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-3 text-sm font-bold text-text hover:bg-background"
-                    >
-                        Cancelar
-                    </button>
-                </form>
-                <button
-                    type="button"
-                    class="min-h-[50px] flex-1 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-primary-light"
-                    @click="confirmChoiceNumber"
-                >
-                    Aceptar
-                </button>
-            </div>
-        </dialog>
 
         <!-- Native modal warning for missing or low-accuracy GPS -->
         <dialog

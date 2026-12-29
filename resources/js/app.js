@@ -105,7 +105,6 @@ const registerFormFlowSimulator = (Alpine) => {
         },
 
         syncFromRunner() {
-            this.closeChoiceNumberDialog();
             this.currentScreenId = this.runner.currentScreenId;
             this.currentScreen = this.runner.getCurrentScreen();
             this.answers = cloneAnswers(this.runner.answers);
@@ -214,56 +213,21 @@ const registerFormFlowSimulator = (Alpine) => {
             this.validationError = '';
 
             if (this.currentScreen.type === 'single_choice_with_number') {
-                this.openChoiceNumberDialog();
+                this.focusChoiceNumberInput();
             }
         },
 
-        openChoiceNumberDialog() {
+        focusChoiceNumberInput() {
             this.$nextTick(() => {
-                const dialog = this.$refs.choiceNumberDialog;
+                const input = this.$refs.choiceNumberInput;
 
-                if (! dialog || dialog.open) {
+                if (! input) {
                     return;
                 }
 
-                dialog.showModal();
-                requestAnimationFrame(() => this.$refs.choiceNumberInput?.focus());
+                input.focus();
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
             });
-        },
-
-        closeChoiceNumberDialog() {
-            const dialog = this.$refs.choiceNumberDialog;
-
-            if (dialog?.open) {
-                dialog.close();
-            }
-        },
-
-        onChoiceNumberDialogClose() {
-            if (this.$refs.choiceNumberDialog) {
-                this.$refs.choiceNumberDialog.returnValue = '';
-            }
-        },
-
-        confirmChoiceNumber() {
-            if (this.validateChoiceNumberAnswer()) {
-                this.closeChoiceNumberDialog();
-            }
-        },
-
-        choiceOptionLabel() {
-            if (! this.currentScreen) {
-                return 'la opción elegida';
-            }
-
-            const answer = this.answers[this.currentScreen.id];
-            const selectedKey = answer && typeof answer === 'object' && ! Array.isArray(answer)
-                ? String(answer.option ?? '')
-                : '';
-
-            return (this.currentScreen.options || []).find(
-                (option) => String(option.key) === selectedKey,
-            )?.label || 'la opción elegida';
         },
 
         choiceNumberValue() {
@@ -414,7 +378,7 @@ const registerFormFlowSimulator = (Alpine) => {
             return false;
         },
 
-        validateChoiceNumberAnswer(openDialog = false) {
+        validateChoiceNumberAnswer(focusInput = false) {
             const screen = this.currentScreen;
 
             if (! screen || screen.type !== 'single_choice_with_number') {
@@ -428,8 +392,8 @@ const registerFormFlowSimulator = (Alpine) => {
             const fail = (message) => {
                 this.validationError = message;
 
-                if (openDialog && option !== '') {
-                    this.openChoiceNumberDialog();
+                if (focusInput && option !== '') {
+                    this.focusChoiceNumberInput();
                 }
 
                 return false;

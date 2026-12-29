@@ -159,64 +159,96 @@
                                         x-bind:class="currentScreen.options_display === 'icon_only' ? 'grid grid-cols-2 gap-2' : 'space-y-2'"
                                     >
                                         <template x-for="option in currentScreen.options" :key="option.key">
-                                            <label
-                                                class="flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition focus-within:ring-2 focus-within:ring-primary/30"
-                                                x-bind:class="(isChosen(option.key) ? 'border-primary bg-primary/5' : 'border-border bg-surface') + ' ' + (shouldStackOption(option) ? 'flex-col justify-center text-center' : '')"
+                                            <div
+                                                class="min-w-0 space-y-2"
+                                                x-bind:class="currentScreen.options_display === 'icon_only' && currentScreen.type === 'single_choice_with_number' && isChosen(option.key) ? 'col-span-full' : ''"
                                             >
-                                                <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'single_choice_with_number'">
-                                                    <input
-                                                        type="radio"
-                                                        x-bind:name="'sim-choice-' + currentScreen.id"
-                                                        x-bind:value="option.key"
-                                                        x-bind:checked="isChosen(option.key)"
-                                                        x-on:change="chooseSingle(option.key)"
-                                                        class="sr-only"
-                                                    >
-                                                </template>
-                                                <template x-if="currentScreen.type === 'multiple_choice'">
-                                                    <input
-                                                        type="checkbox"
-                                                        x-bind:value="option.key"
-                                                        x-bind:checked="isChosen(option.key)"
-                                                        x-on:change="toggleMulti(option.key)"
-                                                        class="sr-only"
-                                                    >
-                                                </template>
+                                                <label
+                                                    class="flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition focus-within:ring-2 focus-within:ring-primary/30"
+                                                    x-bind:class="(isChosen(option.key) ? 'border-primary bg-primary/5' : 'border-border bg-surface') + ' ' + (shouldStackOption(option) ? 'flex-col justify-center text-center' : '')"
+                                                >
+                                                    <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'single_choice_with_number'">
+                                                        <input
+                                                            type="radio"
+                                                            x-bind:name="'sim-choice-' + currentScreen.id"
+                                                            x-bind:value="option.key"
+                                                            x-bind:checked="isChosen(option.key)"
+                                                            x-on:change="chooseSingle(option.key)"
+                                                            class="sr-only"
+                                                        >
+                                                    </template>
+                                                    <template x-if="currentScreen.type === 'multiple_choice'">
+                                                        <input
+                                                            type="checkbox"
+                                                            x-bind:value="option.key"
+                                                            x-bind:checked="isChosen(option.key)"
+                                                            x-on:change="toggleMulti(option.key)"
+                                                            class="sr-only"
+                                                        >
+                                                    </template>
 
-                                                <template x-if="showOptionMedia(option)">
-                                                    <span class="shrink-0">
-                                                        <template x-if="option.image_url">
-                                                            <img
-                                                                x-bind:src="option.image_url"
-                                                                alt=""
-                                                                class="h-10 w-10 rounded-xl object-cover"
-                                                            >
-                                                        </template>
-                                                        <template x-if="! option.image_url">
-                                                            <span
-                                                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-background text-lg text-primary"
-                                                                aria-hidden="true"
-                                                                x-text="iconSymbol(option.icon)"
-                                                            ></span>
-                                                        </template>
-                                                    </span>
-                                                </template>
+                                                    <template x-if="showOptionMedia(option)">
+                                                        <span class="shrink-0">
+                                                            <template x-if="option.image_url">
+                                                                <img
+                                                                    x-bind:src="option.image_url"
+                                                                    alt=""
+                                                                    class="h-10 w-10 rounded-xl object-cover"
+                                                                >
+                                                            </template>
+                                                            <template x-if="! option.image_url">
+                                                                <span
+                                                                    class="flex h-10 w-10 items-center justify-center rounded-xl bg-background text-lg text-primary"
+                                                                    aria-hidden="true"
+                                                                    x-text="iconSymbol(option.icon)"
+                                                                ></span>
+                                                            </template>
+                                                        </span>
+                                                    </template>
 
-                                                <template x-if="showOptionLabel(option) && ! shouldStackOption(option)">
-                                                    <span class="min-w-0 flex-1 break-words text-sm font-medium text-text">
-                                                        <span x-text="option.label"></span>
-                                                        <span
-                                                            x-show="currentScreen.type === 'single_choice_with_number' && isChosen(option.key)"
-                                                            class="mt-0.5 block text-[10px] font-semibold"
-                                                            x-bind:class="choiceNumberValue() === '' ? 'text-danger' : 'text-primary'"
-                                                            x-text="choiceNumberValue() === '' ? 'Toca para agregar el valor' : 'Valor: ' + choiceNumberValue()"
-                                                        ></span>
-                                                    </span>
+                                                    <template x-if="showOptionLabel(option) && ! shouldStackOption(option)">
+                                                        <span class="min-w-0 flex-1 break-words text-sm font-medium text-text" x-text="option.label"></span>
+                                                    </template>
+                                                    <template x-if="shouldStackOption(option)">
+                                                        <span class="sr-only" x-text="option.label"></span>
+                                                    </template>
+                                                </label>
+
+                                                <template x-if="currentScreen.type === 'single_choice_with_number' && isChosen(option.key)">
+                                                    <div class="rounded-2xl border border-primary/25 bg-primary/5 p-3">
+                                                        <label
+                                                            x-bind:for="'sim-choice-number-' + currentScreen.id"
+                                                            class="mb-1.5 block text-[11px] font-semibold text-text"
+                                                            x-text="'Valor para ' + option.label"
+                                                        ></label>
+                                                        <input
+                                                            x-ref="choiceNumberInput"
+                                                            x-bind:id="'sim-choice-number-' + currentScreen.id"
+                                                            type="number"
+                                                            step="any"
+                                                            inputmode="decimal"
+                                                            placeholder="Escribe un valor"
+                                                            x-bind:min="currentScreen.min ?? null"
+                                                            x-bind:max="currentScreen.max ?? null"
+                                                            x-bind:value="choiceNumberValue()"
+                                                            x-on:input="setChoiceNumber($event.target.value)"
+                                                            x-on:keydown.enter.prevent="validateChoiceNumberAnswer()"
+                                                            class="block w-full rounded-2xl border border-border bg-surface px-3 py-2.5 text-sm text-text placeholder:text-text/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                                        >
+                                                        <p
+                                                            x-show="numberHint() !== ''"
+                                                            x-text="numberHint()"
+                                                            class="mt-2 text-[11px] text-text/50"
+                                                        ></p>
+                                                        <p
+                                                            x-show="validationError !== ''"
+                                                            x-text="validationError"
+                                                            role="alert"
+                                                            class="mt-2 rounded-xl border border-danger/20 bg-danger/10 p-2 text-[11px] font-medium leading-relaxed text-danger"
+                                                        ></p>
+                                                    </div>
                                                 </template>
-                                                <template x-if="shouldStackOption(option)">
-                                                    <span class="sr-only" x-text="option.label"></span>
-                                                </template>
-                                            </label>
+                                            </div>
                                         </template>
                                     </div>
 
@@ -394,70 +426,6 @@
             </div>
         </div>
     </div>
-
-    <dialog
-        x-ref="choiceNumberDialog"
-        aria-labelledby="sim-choice-number-dialog-title"
-        x-on:close="onChoiceNumberDialogClose()"
-        class="m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,25rem)] overflow-y-auto rounded-3xl border-2 border-primary bg-surface p-5 text-text shadow-soft backdrop:bg-text/60 backdrop:backdrop-blur-sm"
-    >
-        <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Opción seleccionada</p>
-        <h1
-            id="sim-choice-number-dialog-title"
-            x-text="choiceOptionLabel()"
-            class="mt-1 break-words text-lg font-bold text-text"
-        ></h1>
-
-        <label
-            x-bind:for="'sim-choice-number-' + (currentScreen?.id ?? 'selected')"
-            class="mt-4 block text-xs font-semibold text-text"
-        >
-            Valor de la opción elegida
-        </label>
-        <input
-            x-ref="choiceNumberInput"
-            x-bind:id="'sim-choice-number-' + (currentScreen?.id ?? 'selected')"
-            type="number"
-            step="any"
-            inputmode="decimal"
-            placeholder="Escribe un valor"
-            x-bind:min="currentScreen?.min ?? null"
-            x-bind:max="currentScreen?.max ?? null"
-            x-bind:value="choiceNumberValue()"
-            x-on:input="setChoiceNumber($event.target.value)"
-            x-on:keydown.enter.prevent="confirmChoiceNumber()"
-            class="mt-2 block w-full rounded-2xl border border-border bg-surface px-4 py-3 text-base font-semibold text-text placeholder:text-text/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-        >
-        <p
-            x-show="numberHint() !== ''"
-            x-text="numberHint()"
-            class="mt-2 text-[11px] text-text/50"
-        ></p>
-        <p
-            x-show="validationError !== ''"
-            x-text="validationError"
-            role="alert"
-            class="mt-3 rounded-xl border border-danger/20 bg-danger/10 p-2.5 text-xs font-medium leading-relaxed text-danger"
-        ></p>
-
-        <div class="mt-5 flex gap-2">
-            <form method="dialog" class="flex-1">
-                <button
-                    type="submit"
-                    class="w-full rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text transition hover:bg-background"
-                >
-                    Cancelar
-                </button>
-            </form>
-            <button
-                type="button"
-                x-on:click="confirmChoiceNumber()"
-                class="flex-1 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-light"
-            >
-                Aceptar
-            </button>
-        </div>
-    </dialog>
 
     <div x-show="visitedReturnPoints.length > 0" x-cloak class="mt-3 rounded-2xl border border-border bg-background/40 p-3">
         <p class="text-xs font-semibold text-text">Puntos de retorno visitados</p>
