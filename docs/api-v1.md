@@ -4,11 +4,11 @@ En el proyecto, abre **Formulario**, revisa el borrador y selecciona **Publicar*
 
 Solo pueden publicar quienes tienen permiso para administrar el formulario. Los proyectos archivados no pueden publicarse ni consultarse en la API. La API muestra únicamente proyectos en los que el usuario está asignado, aunque sea administrador. Un proyecto sin publicar aparece en la lista con `published_version: null`.
 
-El panel administrativo conserva sus usuarios, contraseñas y tokens Bearer de Sanctum. La PWA no usa ese login: una instalación se activa con un QR o código temporal de un solo uso y recibe un token Bearer global. El administrador asigna uno o varios proyectos al celular. Desactivar el celular o retirar uno de sus proyectos invalida ese acceso sin borrar su cola local.
+El panel administrativo conserva sus usuarios, contraseñas y tokens Bearer de Sanctum. La PWA no usa ese login: una instalación se activa con un QR o código temporal reutilizable y recibe un token Bearer global. El administrador asigna uno o varios proyectos al celular. Desactivar el celular o retirar uno de sus proyectos invalida ese acceso sin borrar su cola local.
 
 Los trabajadores también se administran globalmente por cédula. Cada trabajador puede asignarse a uno o varios proyectos. La PWA conserva en el celular la última cédula seleccionada para no pedirla al recargar o al conectar otro proyecto; también permite cambiarla para celulares compartidos.
 
-Los códigos de activación vencen, pueden revocarse desde **Celulares** y admiten hasta 10 intentos. La API limita todas las solicitudes a 120 por minuto por dirección IP y la activación a 10 por minuto, con un segundo límite de 3 por código/IP. Usa HTTPS fuera del entorno local y conserva `APP_DEBUG=false` en producción.
+Los códigos de activación vencen, pueden revocarse desde **Celulares** y admiten hasta 10 intentos fallidos. La API limita todas las solicitudes a 120 por minuto por dirección IP y permite hasta 100 activaciones exitosas por minuto para códigos reutilizables. Usa HTTPS fuera del entorno local y conserva `APP_DEBUG=false` en producción.
 
 ## Preparación
 
@@ -24,7 +24,7 @@ $base = 'http://localhost/Sanidad_bucarelia/public/api/v1'
 
 ### 1. Activar un celular
 
-En el módulo **Celulares**, selecciona un proyecto publicado y pulsa **Conectar**. El QR abre `/app?activation=CODIGO`; también se puede escribir el código.
+En el módulo **Celulares**, selecciona uno o varios proyectos publicados, configura cuántos celulares podrán usar el código y pulsa **Generar código**. El QR abre `/app?activation=CODIGO`; también se puede escribir manualmente.
 
 ```powershell
 $body = @{
@@ -37,7 +37,9 @@ $activation = Invoke-RestMethod -Method Post -Uri "$base/device-activations" -Co
 $headers = @{ Authorization = "Bearer $($activation.token)"; Accept = 'application/json'; 'X-App-Version' = '1.0.0' }
 ```
 
-El token completo se muestra una sola vez y debe guardarse localmente. La PWA lo reutiliza para todos los proyectos activos asignados a esa instalación. Si una activación posterior renueva el token, la PWA actualiza todas sus conexiones locales.
+El token completo se muestra una sola vez y debe guardarse localmente. La PWA lo reutiliza para todos los proyectos incluidos en la activación. El mismo código puede usarse por diferentes instalaciones hasta completar el límite configurado, entre 1 y 100 celulares; después queda consumido. También debe incluirse dentro de los 15 minutos de vigencia.
+
+Cada celular recibe un token distinto. Cuando el administrador selecciona varios proyectos, una sola activación crea la asignación de todos ellos.
 
 ### 2. Consultar el usuario actual
 

@@ -25,8 +25,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
         RateLimiter::for('api-login', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('device-activation', fn (Request $request) => [
-            Limit::perMinute(10)->by($request->ip()),
-            Limit::perMinute(3)->by($request->ip().'|'.strtoupper((string) $request->input('code'))),
+            Limit::perMinute(100)->by($request->ip()),
+            Limit::perMinute(100)->by($request->ip().'|'.strtoupper((string) $request->input('code'))),
         ]);
     }
 }

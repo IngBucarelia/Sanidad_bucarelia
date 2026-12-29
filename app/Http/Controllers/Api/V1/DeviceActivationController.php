@@ -27,11 +27,22 @@ class DeviceActivationController extends Controller
         $plainToken = Str::random(48);
         $devicePayload = null;
         $projectPayload = null;
+        $projectsPayload = [];
         $failureMessage = null;
 
-        DB::transaction(function () use ($code, $data, $plainToken, &$devicePayload, &$projectPayload, &$failureMessage): void {
+        DB::transaction(function () use (
+            $code,
+            $data,
+            $plainToken,
+            &$devicePayload,
+            &$projectPayload,
+            &$projectsPayload,
+            &$failureMessage
+        ): void {
             $activation = DeviceActivation::query()
-                ->with('project')
+                ->with(['project', 'projects' => fn ($query) => $query
+                    ->where('status', '!=', 'archived')
+                    ->orderBy('name')])
                 ->where('code', $code)
                 ->lockForUpdate()
                 ->first();
@@ -49,10 +60,17 @@ class DeviceActivationController extends Controller
                 return;
             }
 
-            $project = $activation->project;
-            if ($project === null || $project->isArchived() || ! $project->versions()->exists()) {
+            $projects = $activation->projects;
+            if ($projects->isEmpty() && $activation->project !== null) {
+                $projects = collect([$activation->project]);
+            }
+            $projects = $projects->filter(
+                fn ($project) => ! $project->isArchived() && $project->versions()->exists()
+            )->values();
+
+            if ($projects->isEmpty()) {
                 $activation->increment('attempts');
-                $failureMessage = 'El proyecto ya no está publicado o no está disponible.';
+                $failureMessage = 'Los proyectos seleccionados ya no están publicados o disponibles.';
 
                 return;
             }
@@ -72,27 +90,35 @@ class DeviceActivationController extends Controller
             $globalDevice->uuid = $globalDevice->exists ? $globalDevice->uuid : (string) Str::uuid();
             $globalDevice->save();
 
-            $device = ProjectDevice::query()->firstOrNew([
-                'project_id' => $project->id,
-                'device_id' => $globalDevice->id,
-            ]);
-            $device->fill([
-                'device_id' => $globalDevice->id,
-                'installation_id' => (string) $data['installation_id'],
-                'name' => trim($data['device_name']),
-                'token_hash' => hash('sha256', $plainToken.'|'.$project->uuid),
-                'app_version' => $data['app_version'] ?? null,
-                'activated_at' => now(),
-                'last_seen_at' => now(),
-                'deactivated_at' => null,
-                'deactivated_by' => null,
-            ]);
-            $device->uuid = $device->exists ? $device->uuid : (string) Str::uuid();
-            $device->save();
+            foreach ($projects as $project) {
+                $device = ProjectDevice::query()->firstOrNew([
+                    'project_id' => $project->id,
+                    'device_id' => $globalDevice->id,
+                ]);
+                $device->fill([
+                    'device_id' => $globalDevice->id,
+                    'installation_id' => (string) $data['installation_id'],
+                    'name' => trim($data['device_name']),
+                    'token_hash' => hash('sha256', $plainToken.'|'.$project->uuid),
+                    'app_version' => $data['app_version'] ?? null,
+                    'activated_at' => now(),
+                    'last_seen_at' => now(),
+                    'deactivated_at' => null,
+                    'deactivated_by' => null,
+                ]);
+                $device->uuid = $device->exists ? $device->uuid : (string) Str::uuid();
+                $device->save();
+
+                $projectsPayload[] = [
+                    'uuid' => $project->uuid,
+                    'name' => $project->name,
+                    'description' => $project->description,
+                ];
+            }
 
             $activation->forceFill([
-                'attempts' => $activation->attempts + 1,
-                'consumed_at' => now(),
+                'uses' => $activation->uses + 1,
+                'consumed_at' => $activation->uses + 1 >= $activation->max_uses ? now() : null,
             ])->save();
 
             $devicePayload = [
@@ -101,11 +127,7 @@ class DeviceActivationController extends Controller
                 'installation_id' => $globalDevice->installation_id,
                 'activated_at' => $globalDevice->activated_at->toISOString(),
             ];
-            $projectPayload = [
-                'uuid' => $project->uuid,
-                'name' => $project->name,
-                'description' => $project->description,
-            ];
+            $projectPayload = $projectsPayload[0] ?? null;
         });
 
         if ($failureMessage !== null) {
@@ -117,6 +139,7 @@ class DeviceActivationController extends Controller
             'token' => $plainToken,
             'device' => $devicePayload,
             'project' => $projectPayload,
+            'projects' => $projectsPayload,
         ], 201)->header('Cache-Control', 'no-store');
     }
 }

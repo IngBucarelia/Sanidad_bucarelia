@@ -61,14 +61,14 @@ class AuthenticateProjectDevice
         }
 
         $assignment = ProjectDevice::query()
-            ->with(['project', 'device'])
+            ->with('project')
+            ->whereNull('device_id')
             ->where('token_hash', hash('sha256', $token))
             ->first();
 
         if (
             $assignment === null
             || ! $assignment->isActive()
-            || ($assignment->device !== null && ! $assignment->device->isActive())
         ) {
             return response()->json([
                 'message' => 'Este celular fue desactivado. La cola local se conserva y debes activarlo nuevamente.',

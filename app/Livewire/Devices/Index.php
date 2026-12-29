@@ -9,6 +9,7 @@ use App\Models\ProjectDevice;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -20,7 +21,9 @@ class Index extends Component
 
     public string $search = '';
 
-    public string $activationProjectId = '';
+    public array $activationProjectIds = [];
+
+    public int $activationMaxUses = 1;
 
     public ?int $activationId = null;
 
@@ -52,17 +55,47 @@ class Index extends Component
     {
         $this->authorizeDeviceManagement();
 
-        $project = Project::visibleTo(auth()->user())->find((int) $this->activationProjectId);
-        abort_if($project === null, 422, 'Selecciona un proyecto válido para conectar el celular.');
-        $this->authorize('manageDevices', $project);
-        abort_unless($project->versions()->exists(), 422, 'Publica el proyecto antes de conectar un celular.');
-        abort_if($project->isArchived(), 422, 'Restaura el proyecto antes de conectar un celular.');
+        $allowedProjectIds = Project::visibleTo(auth()->user())
+            ->where('status', '!=', Project::STATUS_ARCHIVED)
+            ->has('versions')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $validated = $this->validate([
+            'activationProjectIds' => ['required', 'array', 'min:1'],
+            'activationProjectIds.*' => ['integer', Rule::in($allowedProjectIds)],
+            'activationMaxUses' => ['required', 'integer', 'min:1', 'max:100'],
+        ], [
+            'activationProjectIds.required' => 'Selecciona al menos un proyecto.',
+            'activationProjectIds.min' => 'Selecciona al menos un proyecto.',
+            'activationProjectIds.*.in' => 'Uno de los proyectos seleccionados no está publicado o disponible.',
+            'activationMaxUses.max' => 'Un código puede habilitar máximo 100 celulares.',
+        ], [
+            'activationProjectIds' => 'proyectos',
+            'activationMaxUses' => 'cantidad de celulares',
+        ]);
+
+        $projects = Project::query()
+            ->whereIn('id', $validated['activationProjectIds'])
+            ->get();
+
+        foreach ($projects as $project) {
+            $this->authorize('manageDevices', $project);
+        }
 
         $actor = auth()->user();
         abort_unless($actor !== null, 401);
 
-        DB::transaction(function () use ($project, $actor): void {
-            $project->deviceActivations()
+        DB::transaction(function () use ($projects, $actor, $validated): void {
+            DeviceActivation::query()
+                ->where(function ($query) use ($projects): void {
+                    $query->whereIn('project_id', $projects->pluck('id'))
+                        ->orWhereHas(
+                            'projects',
+                            fn ($projectQuery) => $projectQuery->whereIn('projects.id', $projects->pluck('id'))
+                        );
+                })
                 ->whereNull('consumed_at')
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
@@ -71,20 +104,26 @@ class Index extends Component
                 $code = $this->generateActivationCode();
             } while (DeviceActivation::query()->where('code', $code)->exists());
 
-            $activation = $project->deviceActivations()->create([
+            $activation = DeviceActivation::query()->create([
+                'project_id' => $projects->first()->id,
                 'created_by' => $actor->id,
                 'code' => $code,
                 'attempts' => 0,
                 'max_attempts' => 10,
+                'uses' => 0,
+                'max_uses' => $validated['activationMaxUses'],
                 'expires_at' => now()->addMinutes(self::ACTIVATION_MINUTES),
                 'created_at' => now(),
             ]);
+            $activation->projects()->sync($projects->pluck('id'));
 
             $this->setActivation($activation);
         });
 
         $this->dispatch('open-modal', 'global-device-activation-modal');
-        $this->showFeedback('Código de conexión generado. Vence en 15 minutos.');
+        $this->showFeedback(
+            "Código generado para {$projects->count()} proyecto(s) y hasta {$validated['activationMaxUses']} celular(es)."
+        );
     }
 
     public function revokeActivation(): void
@@ -231,7 +270,7 @@ class Index extends Component
         return view('livewire.devices.index', [
             'devices' => $devices,
             'projects' => Project::visibleTo(auth()->user())->orderBy('name')->get(['id', 'name', 'status']),
-            'connectableProjectOptions' => $connectableProjects->pluck('name', 'id')->all(),
+            'connectableProjects' => $connectableProjects,
             'canManage' => auth()->user()?->hasPermission('devices.manage') ?? false,
             'editingDevice' => $this->editingDeviceId !== null
                 ? Device::query()->find($this->editingDeviceId)

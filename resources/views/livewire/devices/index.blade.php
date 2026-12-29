@@ -7,31 +7,59 @@
 
     @if ($canManage)
         <section class="flex flex-col gap-4 rounded-3xl border border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
-            <div class="max-w-2xl">
+            <div class="w-full">
                 <h2 class="text-lg font-semibold text-text">Conectar un celular</h2>
                 <p class="mt-1 text-sm text-text/60">
-                    Selecciona el primer proyecto que tendrá el celular y genera un QR de un solo uso.
-                    Después podrás agregarle otros proyectos desde su ficha.
+                    Selecciona uno o varios proyectos y cuántos celulares podrán usar el mismo código.
+                    El código vence en 15 minutos y admite hasta 100 usos.
                 </p>
-            </div>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:min-w-80 sm:flex-row sm:items-end">
-                <x-select
-                    name="activationProjectId"
-                    label="Proyecto"
-                    :options="$connectableProjectOptions"
-                    placeholder="Selecciona un proyecto"
-                    :selected="$activationProjectId"
-                    wire:model="activationProjectId"
-                />
-                <x-button
-                    wire:click="connectDevice"
-                    wire:loading.attr="disabled"
-                    wire:target="connectDevice"
-                    :disabled="$connectableProjectOptions === []"
-                    class="shrink-0"
-                >
-                    Conectar
-                </x-button>
+
+                <div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
+                    <div>
+                        <p class="mb-1.5 text-sm font-medium text-text">Proyectos</p>
+                        <div class="grid max-h-40 gap-2 overflow-y-auto rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
+                            @forelse ($connectableProjects as $project)
+                                <label class="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm font-medium text-text hover:bg-background">
+                                    <input
+                                        type="checkbox"
+                                        wire:model="activationProjectIds"
+                                        value="{{ $project->id }}"
+                                        class="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                                    >
+                                    <span>{{ $project->name }}</span>
+                                </label>
+                            @empty
+                                <p class="text-sm text-text/60">No hay proyectos publicados disponibles.</p>
+                            @endforelse
+                        </div>
+                        @error('activationProjectIds')
+                            <p class="mt-1.5 text-sm text-danger">{{ $message }}</p>
+                        @enderror
+                        @error('activationProjectIds.*')
+                            <p class="mt-1.5 text-sm text-danger">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <x-input
+                        name="activationMaxUses"
+                        type="number"
+                        min="1"
+                        max="100"
+                        label="Celulares"
+                        wire:model="activationMaxUses"
+                        hint="Un uso por celular."
+                    />
+
+                    <x-button
+                        wire:click="connectDevice"
+                        wire:loading.attr="disabled"
+                        wire:target="connectDevice"
+                        :disabled="$connectableProjects->isEmpty()"
+                        class="shrink-0"
+                    >
+                        Generar código
+                    </x-button>
+                </div>
             </div>
         </section>
     @endif
@@ -53,7 +81,7 @@
 
         @if ($devices->isEmpty())
             <div class="p-10 text-center text-sm text-text/60">
-                No hay celulares registrados. Selecciona un proyecto y pulsa Conectar para generar el primer QR.
+                No hay celulares registrados. Selecciona los proyectos y pulsa Generar código.
             </div>
         @else
             <ul class="divide-y divide-border">
@@ -144,7 +172,7 @@
                 <div class="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-left">
                     <p class="text-sm font-semibold text-text">El celular debe abrir la aplicación instalada</p>
                     <p class="mt-1 text-xs leading-relaxed text-text/65">
-                        El código agrega el proyecto seleccionado a esta instalación sin solicitar cédula durante la conexión.
+                        El mismo código agrega todos los proyectos seleccionados al celular y puede reutilizarse hasta completar la cantidad configurada.
                     </p>
                 </div>
                 <p class="text-xs text-text/55">
