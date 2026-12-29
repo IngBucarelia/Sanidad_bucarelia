@@ -487,6 +487,7 @@ class CyberTrackerParser
             $sourceControls = [];
             $saveButtons = [];
             $unknownControl = null;
+            $listControlIndex = $this->findListControlIndex($controls, $elements);
 
             $screenNextRaw = $this->readNodeValue($node, 'Translate__NextScreenId');
             $screenSkipRaw = $this->readNodeValue($node, 'Translate__SkipScreenId');
@@ -494,7 +495,7 @@ class CyberTrackerParser
             $screenSkipGuid = $this->resolveTranslatedScreenGuid($screenSkipRaw, $knownScreenGuids);
             $nextScreenGuid = $screenNextGuid ?? $screenSkipGuid;
 
-            foreach ($controls as $control) {
+            foreach ($controls as $controlIndex => $control) {
                 $rawType = $this->readNodeValue($control, 'Type');
                 $typeGuid = $this->normalizeGuid($rawType);
                 $prefix = $typeGuid !== null ? substr($typeGuid, 1, 8) : '';
@@ -571,7 +572,7 @@ class CyberTrackerParser
                     if ($screenType === null) {
                         $screenType = FormScreen::TYPE_START;
                     }
-                } elseif ($prefix === self::CONTROL_LIST || $hasRecognizedElements || $hasElementPayload) {
+                } elseif ($controlIndex === $listControlIndex) {
                     $sourceControl['kind'] = 'list';
                     $recognizedControls[] = 'list';
                     $multiSelect = strtolower(trim($this->readNodeValue($control, 'MultiSelect')));
@@ -687,6 +688,9 @@ class CyberTrackerParser
                     if ($helpText === '' && $controlName !== '' && $controlName !== $title) {
                         $helpText = $controlName;
                     }
+                } elseif ($prefix === self::CONTROL_LIST || $hasRecognizedElements || $hasElementPayload) {
+                    $sourceControl['kind'] = 'secondary_list';
+                    $recognizedControls[] = 'list';
                 } elseif ($rawType !== '' && $typeGuid !== self::ZERO_GUID) {
                     $sourceControl['kind'] = 'unknown';
                     $unknownControl ??= $sourceControl;
@@ -726,6 +730,25 @@ class CyberTrackerParser
                         ? "Type {$unknownControl['type_guid']} — {$unknownControl['name']}. Se conserva como control no reconocido."
                         : 'La pantalla no contiene un Type reconocido. Se conserva como control no reconocido.',
                 ];
+            }
+
+            $allOptionsHaveTargets = $options !== [];
+            foreach ($options as $option) {
+                if ($option['target_screen_guid'] === null) {
+                    $allOptionsHaveTargets = false;
+                    break;
+                }
+            }
+
+            if (
+                in_array($screenType, [
+                    FormScreen::TYPE_SINGLE_CHOICE,
+                    FormScreen::TYPE_MULTIPLE_CHOICE,
+                    FormScreen::TYPE_LIST_WITH_QUANTITIES,
+                ], true)
+                && $allOptionsHaveTargets
+            ) {
+                $nextScreenGuid = null;
             }
 
             $screens[] = [
@@ -794,6 +817,47 @@ class CyberTrackerParser
     private function looksLikeControl(DOMElement $element): bool
     {
         return $this->readNodeValue($element, 'Type') !== '';
+    }
+
+    /**
+     * @param  list<DOMElement>  $controls
+     * @param  array<string, string>  $elements
+     */
+    private function findListControlIndex(array $controls, array $elements): ?int
+    {
+        foreach ($controls as $index => $control) {
+            $typeGuid = $this->normalizeGuid($this->readNodeValue($control, 'Type'));
+
+            if ($typeGuid !== null && substr($typeGuid, 1, 8) === self::CONTROL_LIST) {
+                return $index;
+            }
+        }
+
+        foreach ($controls as $index => $control) {
+            $typeGuid = $this->normalizeGuid($this->readNodeValue($control, 'Type'));
+            $prefix = $typeGuid !== null ? substr($typeGuid, 1, 8) : '';
+
+            if (in_array($prefix, [
+                self::CONTROL_NAV,
+                self::CONTROL_SAVE,
+                self::CONTROL_COVER_TEXT,
+                self::CONTROL_IMAGE,
+            ], true)) {
+                continue;
+            }
+
+            $rawElements = $this->readNodeValue($control, 'Translate__Elements');
+            $cleanElements = strtoupper((string) preg_replace('/\s+/', '', $rawElements));
+
+            if (
+                $this->decodeElementsForKnown($rawElements, $elements) !== []
+                || ($cleanElements !== '' && trim($cleanElements, '0') !== '')
+            ) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /**
