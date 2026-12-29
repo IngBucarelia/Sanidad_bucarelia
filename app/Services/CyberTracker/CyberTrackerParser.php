@@ -488,6 +488,8 @@ class CyberTrackerParser
             $saveButtons = [];
             $unknownControl = null;
             $listControlIndex = $this->findListControlIndex($controls, $elements);
+            $minValue = null;
+            $maxValue = null;
 
             $screenNextRaw = $this->readNodeValue($node, 'Translate__NextScreenId');
             $screenSkipRaw = $this->readNodeValue($node, 'Translate__SkipScreenId');
@@ -576,10 +578,12 @@ class CyberTrackerParser
                     $sourceControl['kind'] = 'list';
                     $recognizedControls[] = 'list';
                     $multiSelect = strtolower(trim($this->readNodeValue($control, 'MultiSelect')));
-                    $hasQuantityDetails = $this->isListWithQuantityDetails($control);
+                    $hasNumericDetail = $this->isListWithNumericDetail($control);
 
-                    if ($hasQuantityDetails) {
-                        $screenType = FormScreen::TYPE_LIST_WITH_QUANTITIES;
+                    if ($hasNumericDetail) {
+                        $screenType = FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER;
+                        $minValue = $this->readDecimalProperty($control, ['KeypadMinValue', 'MinValue', 'MinimumValue']);
+                        $maxValue = $this->readDecimalProperty($control, ['KeypadMaxValue', 'MaxValue', 'MaximumValue']);
                     } elseif ($multiSelect === 'true' || $multiSelect === '1') {
                         $screenType = FormScreen::TYPE_MULTIPLE_CHOICE;
                     } else {
@@ -648,6 +652,7 @@ class CyberTrackerParser
                     $recognizedControls[] = 'date';
                     if (! in_array($screenType, [
                         FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
                         FormScreen::TYPE_MULTIPLE_CHOICE,
                         FormScreen::TYPE_LIST_WITH_QUANTITIES,
                     ], true)) {
@@ -659,8 +664,17 @@ class CyberTrackerParser
                 } elseif ($prefix === self::CONTROL_NUMBER) {
                     $sourceControl['kind'] = 'number';
                     $recognizedControls[] = 'number';
+                    $controlMinValue = $this->readDecimalProperty($control, ['MinValue', 'MinimumValue']);
+                    $controlMaxValue = $this->readDecimalProperty($control, ['MaxValue', 'MaximumValue']);
+                    if ($controlMinValue !== null) {
+                        $minValue = $controlMinValue;
+                    }
+                    if ($controlMaxValue !== null) {
+                        $maxValue = $controlMaxValue;
+                    }
                     if (! in_array($screenType, [
                         FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
                         FormScreen::TYPE_MULTIPLE_CHOICE,
                         FormScreen::TYPE_LIST_WITH_QUANTITIES,
                     ], true)) {
@@ -674,6 +688,7 @@ class CyberTrackerParser
                     $recognizedControls[] = 'text';
                     if (! in_array($screenType, [
                         FormScreen::TYPE_SINGLE_CHOICE,
+                        FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
                         FormScreen::TYPE_MULTIPLE_CHOICE,
                         FormScreen::TYPE_LIST_WITH_QUANTITIES,
                     ], true)) {
@@ -746,6 +761,7 @@ class CyberTrackerParser
             if (
                 in_array($screenType, [
                     FormScreen::TYPE_SINGLE_CHOICE,
+                    FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
                     FormScreen::TYPE_MULTIPLE_CHOICE,
                     FormScreen::TYPE_LIST_WITH_QUANTITIES,
                 ], true)
@@ -764,6 +780,8 @@ class CyberTrackerParser
                 'source_name' => $unknownControl['name'] ?? $title,
                 'help_text' => $helpText,
                 'options' => $options,
+                'min_value' => $minValue,
+                'max_value' => $maxValue,
                 'next_screen_guid' => $nextScreenGuid,
                 'next_screen_title' => null,
                 'save_screen_guid' => $saveScreenGuid,
@@ -863,12 +881,28 @@ class CyberTrackerParser
         return null;
     }
 
-    private function isListWithQuantityDetails(DOMElement $control): bool
+    private function isListWithNumericDetail(DOMElement $control): bool
     {
         $listMode = strtolower(trim($this->readNodeValue($control, 'ListMode')));
         $detailsOnDown = strtolower(trim($this->readNodeValue($control, 'DetailsOnDown')));
 
         return $listMode === '5' && in_array($detailsOnDown, ['true', '1'], true);
+    }
+
+    /**
+     * @param  list<string>  $names
+     */
+    private function readDecimalProperty(DOMElement $control, array $names): ?float
+    {
+        foreach ($names as $name) {
+            $value = trim($this->readNodeValue($control, $name));
+
+            if ($value !== '' && is_numeric($value)) {
+                return (float) $value;
+            }
+        }
+
+        return null;
     }
 
     /**

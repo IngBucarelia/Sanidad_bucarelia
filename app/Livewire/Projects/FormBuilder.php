@@ -320,7 +320,7 @@ class FormBuilder extends Component
             ->whereKey($this->selectedScreenId)
             ->first();
 
-        if ($screen === null || $screen->type !== FormScreen::TYPE_SINGLE_CHOICE) {
+        if ($screen === null || ! $screen->isSingleChoice()) {
             return;
         }
 
@@ -391,7 +391,7 @@ class FormBuilder extends Component
                     ->first();
             }
 
-            if ($owner !== null && $owner->type === FormScreen::TYPE_SINGLE_CHOICE) {
+            if ($owner !== null && $owner->isSingleChoice()) {
                 if ($this->branchOptionId !== null && $owner->catalog_id === null) {
                     $option = $owner->options->firstWhere('id', $this->branchOptionId);
 
@@ -443,6 +443,7 @@ class FormBuilder extends Component
 
             $title = match ($type) {
                 FormScreen::TYPE_SINGLE_CHOICE => 'Elige una opción',
+                FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER => 'Elige una opción y escribe el valor',
                 FormScreen::TYPE_MULTIPLE_CHOICE => 'Selecciona las opciones',
                 FormScreen::TYPE_LIST_WITH_QUANTITIES => 'Escribe las cantidades',
                 FormScreen::TYPE_NUMBER => 'Escribe un número',
@@ -470,7 +471,12 @@ class FormBuilder extends Component
                 'sort_order' => $nextOrder,
             ]);
 
-            if (in_array($type, [FormScreen::TYPE_SINGLE_CHOICE, FormScreen::TYPE_MULTIPLE_CHOICE, FormScreen::TYPE_LIST_WITH_QUANTITIES], true)) {
+            if (in_array($type, [
+                FormScreen::TYPE_SINGLE_CHOICE,
+                FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+                FormScreen::TYPE_MULTIPLE_CHOICE,
+                FormScreen::TYPE_LIST_WITH_QUANTITIES,
+            ], true)) {
                 foreach (['Opción 1', 'Opción 2'] as $index => $label) {
                     $screen->options()->create([
                         'label' => $label,
@@ -959,7 +965,10 @@ class FormBuilder extends Component
             'preview' => $preview,
             'isStart' => $isStartScreen,
             'isFixed' => $isFixedScreen,
-            'isNumber' => $selectedScreen?->type === FormScreen::TYPE_NUMBER,
+            'isNumber' => in_array($selectedScreen?->type, [
+                FormScreen::TYPE_NUMBER,
+                FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+            ], true),
             'isPhoto' => $selectedScreen?->type === FormScreen::TYPE_PHOTO,
             'isChoice' => $isChoice,
             'isSingleChoice' => $isSingleChoice,
@@ -991,7 +1000,10 @@ class FormBuilder extends Component
         }
 
         $isChoice = $screen->isChoice();
-        $isNumber = $screen->type === FormScreen::TYPE_NUMBER;
+        $isNumber = in_array($screen->type, [
+            FormScreen::TYPE_NUMBER,
+            FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+        ], true);
         $isPhoto = $screen->type === FormScreen::TYPE_PHOTO;
         $catalogId = trim($this->catalogId) !== '' ? (int) $this->catalogId : null;
         $nextScreenId = trim($this->nextScreenId) !== '' ? (int) $this->nextScreenId : null;

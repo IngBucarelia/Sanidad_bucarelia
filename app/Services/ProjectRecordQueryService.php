@@ -65,7 +65,8 @@ class ProjectRecordQueryService
             $screenKey = (string) ((int) $choiceScreenId);
             $query->where(function (Builder $q) use ($screenKey, $choiceOptionKey): void {
                 $q->where("answers->{$screenKey}", $choiceOptionKey)
-                    ->orWhereJsonContains("answers->{$screenKey}", $choiceOptionKey);
+                    ->orWhereJsonContains("answers->{$screenKey}", $choiceOptionKey)
+                    ->orWhere("answers->{$screenKey}->option", $choiceOptionKey);
             });
         }
 
@@ -73,7 +74,7 @@ class ProjectRecordQueryService
     }
 
     /**
-     * Collect all choice screens (single_choice / multiple_choice) across the project's published versions
+     * Collect all choice screens across the project's published versions
      * so users can filter by selection answers even across versions.
      *
      * @return array<int, array{id: string, title: string, type: string, options: array<string, string>}>
@@ -90,7 +91,11 @@ class ProjectRecordQueryService
 
             foreach ($rawScreens as $raw) {
                 $type = (string) ($raw['type'] ?? '');
-                if (! in_array($type, ['single_choice', 'multiple_choice'], true)) {
+                if (! in_array($type, [
+                    'single_choice',
+                    'single_choice_with_number',
+                    'multiple_choice',
+                ], true)) {
                     continue;
                 }
 
@@ -191,6 +196,8 @@ class ProjectRecordQueryService
 
             if (($screen['type'] ?? '') === 'list_with_quantities') {
                 $value = $this->formatQuantityAnswer($rawValue, $options);
+            } elseif (($screen['type'] ?? '') === 'single_choice_with_number') {
+                $value = $this->formatChoiceWithNumberAnswer($rawValue, $options);
             } elseif (is_array($rawValue)) {
                 $value = implode(', ', array_map(
                     fn ($item): string => $options[(string) $item] ?? (string) $item,
@@ -210,6 +217,25 @@ class ProjectRecordQueryService
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, string>  $options
+     */
+    private function formatChoiceWithNumberAnswer(mixed $rawValue, array $options): string
+    {
+        if (! is_array($rawValue)) {
+            return '—';
+        }
+
+        $optionKey = trim((string) ($rawValue['option'] ?? ''));
+        $number = $rawValue['value'] ?? null;
+
+        if ($optionKey === '' || $number === null || trim((string) $number) === '') {
+            return '—';
+        }
+
+        return ($options[$optionKey] ?? $optionKey).': '.(string) $number;
     }
 
     /**

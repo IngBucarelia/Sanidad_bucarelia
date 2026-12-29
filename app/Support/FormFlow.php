@@ -530,7 +530,10 @@ class FormFlow
                     continue;
                 }
 
-                if ($definitionScreen['type'] === FormScreen::TYPE_SINGLE_CHOICE) {
+                if (in_array($definitionScreen['type'], [
+                    FormScreen::TYPE_SINGLE_CHOICE,
+                    FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+                ], true)) {
                     $branchFlowId = $option['branch_flow_id'] ?? null;
 
                     if (is_string($branchFlowId) && ! empty($flowIds[$branchFlowId])) {

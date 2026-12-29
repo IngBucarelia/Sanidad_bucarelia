@@ -14,6 +14,8 @@ class FormScreen extends Model
 
     public const TYPE_SINGLE_CHOICE = 'single_choice';
 
+    public const TYPE_SINGLE_CHOICE_WITH_NUMBER = 'single_choice_with_number';
+
     public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
 
     public const TYPE_LIST_WITH_QUANTITIES = 'list_with_quantities';
@@ -43,6 +45,7 @@ class FormScreen extends Model
         self::TYPE_START => 'Inicio',
         self::TYPE_WORKER_DOCUMENT => 'Cédula del trabajador',
         self::TYPE_SINGLE_CHOICE => 'Selección única',
+        self::TYPE_SINGLE_CHOICE_WITH_NUMBER => 'Selección única con valor',
         self::TYPE_MULTIPLE_CHOICE => 'Selección múltiple',
         self::TYPE_LIST_WITH_QUANTITIES => 'Lista con cantidades',
         self::TYPE_NUMBER => 'Número',
@@ -60,6 +63,7 @@ class FormScreen extends Model
         self::TYPE_START => 'Mensaje inicial del formulario.',
         self::TYPE_WORKER_DOCUMENT => 'Identifica al trabajador con la cédula descargada en el celular.',
         self::TYPE_SINGLE_CHOICE => 'La persona elige una sola opción.',
+        self::TYPE_SINGLE_CHOICE_WITH_NUMBER => 'La persona elige una sola opción y escribe un valor numérico para ella.',
         self::TYPE_MULTIPLE_CHOICE => 'La persona puede marcar varias opciones.',
         self::TYPE_LIST_WITH_QUANTITIES => 'Varias opciones en una pantalla, cada una con una cantidad entera (mínimo 0).',
         self::TYPE_NUMBER => 'Respuesta numérica con mínimo o máximo opcional.',
@@ -75,6 +79,7 @@ class FormScreen extends Model
      */
     public const ADDABLE_TYPE_OPTIONS = [
         self::TYPE_SINGLE_CHOICE => 'Selección única',
+        self::TYPE_SINGLE_CHOICE_WITH_NUMBER => 'Selección única con valor',
         self::TYPE_MULTIPLE_CHOICE => 'Selección múltiple',
         self::TYPE_LIST_WITH_QUANTITIES => 'Lista con cantidades',
         self::TYPE_NUMBER => 'Número',
@@ -220,7 +225,12 @@ class FormScreen extends Model
 
     public function isChoice(): bool
     {
-        return in_array($this->type, [self::TYPE_SINGLE_CHOICE, self::TYPE_MULTIPLE_CHOICE, self::TYPE_LIST_WITH_QUANTITIES], true);
+        return in_array($this->type, [
+            self::TYPE_SINGLE_CHOICE,
+            self::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+            self::TYPE_MULTIPLE_CHOICE,
+            self::TYPE_LIST_WITH_QUANTITIES,
+        ], true);
     }
 
     public function isSave(): bool
@@ -230,7 +240,10 @@ class FormScreen extends Model
 
     public function isSingleChoice(): bool
     {
-        return $this->type === self::TYPE_SINGLE_CHOICE;
+        return in_array($this->type, [
+            self::TYPE_SINGLE_CHOICE,
+            self::TYPE_SINGLE_CHOICE_WITH_NUMBER,
+        ], true);
     }
 
     public function isListWithQuantities(): bool

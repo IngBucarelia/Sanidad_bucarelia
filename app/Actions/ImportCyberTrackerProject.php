@@ -169,8 +169,8 @@ class ImportCyberTrackerProject
             'is_return_point' => false,
             'options_display' => FormScreen::DISPLAY_TEXT_ONLY,
             'catalog_id' => null,
-            'min_value' => null,
-            'max_value' => null,
+            'min_value' => is_numeric($raw['min_value'] ?? null) ? (float) $raw['min_value'] : null,
+            'max_value' => is_numeric($raw['max_value'] ?? null) ? (float) $raw['max_value'] : null,
             'max_photos' => $type === FormScreen::TYPE_PHOTO ? 1 : null,
             'sort_order' => $order,
         ];

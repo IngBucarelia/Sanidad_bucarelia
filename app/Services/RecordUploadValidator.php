@@ -86,6 +86,40 @@ class RecordUploadValidator
                 if (! in_array((string) $value, $validKeys, true)) {
                     $errors["answers.{$screenId}"] = ["La opción seleccionada en «{$title}» no es válida para la versión v{$version->number}."];
                 }
+            } elseif ($type === 'single_choice_with_number') {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                if (! is_array($value)) {
+                    $errors["answers.{$screenId}"] = ["La respuesta de «{$title}» debe incluir una opción y su valor."];
+                    continue;
+                }
+
+                $optionKey = trim((string) ($value['option'] ?? ''));
+                $rawNumber = $value['value'] ?? '';
+                $validKeys = array_map(fn (array $opt): string => (string) ($opt['key'] ?? ''), $screen['options']);
+
+                if ($optionKey === '' || ! in_array($optionKey, $validKeys, true)) {
+                    $errors["answers.{$screenId}"] = ["La opción seleccionada en «{$title}» no es válida para la versión v{$version->number}."];
+                    continue;
+                }
+
+                if ($rawNumber === null || trim((string) $rawNumber) === '' || ! is_numeric($rawNumber)) {
+                    $errors["answers.{$screenId}"] = ["El valor de «{$title}» debe ser un número."];
+                    continue;
+                }
+
+                $number = (float) $rawNumber;
+                if (! is_finite($number)) {
+                    $errors["answers.{$screenId}"] = ["El valor de «{$title}» debe ser un número válido."];
+                    continue;
+                }
+                if (isset($screen['min']) && $screen['min'] !== '' && $screen['min'] !== null && $number < (float) $screen['min']) {
+                    $errors["answers.{$screenId}"] = ["El número en «{$title}» debe ser mayor o igual a {$screen['min']}."];
+                }
+                if (isset($screen['max']) && $screen['max'] !== '' && $screen['max'] !== null && $number > (float) $screen['max']) {
+                    $errors["answers.{$screenId}"] = ["El número en «{$title}» debe ser menor o igual a {$screen['max']}."];
+                }
             } elseif ($type === 'multiple_choice') {
                 if ($value === null || $value === []) {
                     continue;
@@ -219,6 +253,7 @@ class RecordUploadValidator
             if ($screen['is_required'] && ! in_array($type, ['start', 'worker_document'], true)) {
                 $isMissing = match ($type) {
                     'single_choice' => $value === null || $value === '',
+                    'single_choice_with_number' => ! $this->hasChoiceWithNumberAnswer($value),
                     'multiple_choice' => ! is_array($value) || count($value) === 0,
                     'list_with_quantities' => ! $this->hasPositiveQuantity($value),
                     'number', 'text', 'date' => $value === null || trim((string) $value) === '',
@@ -233,9 +268,10 @@ class RecordUploadValidator
 
             // Compute next screen matching Phase 8 navigation rules
             $next = null;
-            if ($type === 'single_choice' && $value !== null && $value !== '') {
+            if (in_array($type, ['single_choice', 'single_choice_with_number'], true)) {
+                $selectedOptionKey = $this->selectedOptionKey($type, $value);
                 foreach ($screen['options'] as $opt) {
-                    if ((string) ($opt['key'] ?? '') === (string) $value) {
+                    if ($selectedOptionKey !== null && (string) ($opt['key'] ?? '') === $selectedOptionKey) {
                         $targetScreenId = isset($opt['target_screen_id']) && is_numeric($opt['target_screen_id'])
                             ? (int) $opt['target_screen_id']
                             : null;
@@ -320,6 +356,37 @@ class RecordUploadValidator
         return false;
     }
 
+    private function selectedOptionKey(string $type, mixed $answer): ?string
+    {
+        if ($type === 'single_choice_with_number') {
+            if (! is_array($answer)) {
+                return null;
+            }
+
+            $option = trim((string) ($answer['option'] ?? ''));
+
+            return $option !== '' ? $option : null;
+        }
+
+        if ($answer === null || $answer === '' || is_array($answer) || is_object($answer)) {
+            return null;
+        }
+
+        return (string) $answer;
+    }
+
+    private function hasChoiceWithNumberAnswer(mixed $value): bool
+    {
+        if (! is_array($value)) {
+            return false;
+        }
+
+        $option = trim((string) ($value['option'] ?? ''));
+        $number = $value['value'] ?? null;
+
+        return $option !== '' && $number !== null && trim((string) $number) !== '' && is_numeric($number);
+    }
+
     /**
      * @param  array<string, mixed>  $screen
      * @param  array<string, list<int>>  $flowIds
@@ -347,9 +414,18 @@ class RecordUploadValidator
             $optionTarget = isset($option['target_screen_id']) && is_numeric($option['target_screen_id'])
                 ? (int) $option['target_screen_id']
                 : null;
-            $selected = is_array($answer)
-                ? in_array((string) ($option['key'] ?? ''), array_map('strval', $answer), true)
-                : (string) ($option['key'] ?? '') === (string) $answer;
+            $selectedKey = $this->selectedOptionKey((string) ($screen['type'] ?? ''), $answer);
+            $selected = $selectedKey !== null
+                ? (string) ($option['key'] ?? '') === $selectedKey
+                : false;
+
+            if (
+                $screen['type'] === 'multiple_choice'
+                && is_array($answer)
+                && in_array((string) ($option['key'] ?? ''), array_map('strval', $answer), true)
+            ) {
+                $selected = true;
+            }
 
             if ($selected && $optionTarget === $targetId) {
                 return true;

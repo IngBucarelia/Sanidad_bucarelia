@@ -436,13 +436,64 @@ function isChosen(key) {
 
     return screen.type === 'multiple_choice'
         ? Array.isArray(value) && value.includes(key)
-        : value === key;
+        : screen.type === 'single_choice_with_number'
+          ? value && typeof value === 'object' && !Array.isArray(value) && String(value.option) === String(key)
+          : value === key;
 }
 
 function chooseSingle(key) {
     if (!currentScreen.value) return;
 
-    answers.value[currentScreen.value.id] = key;
+    const screenId = currentScreen.value.id;
+
+    if (currentScreen.value.type === 'single_choice_with_number') {
+        const existing = answers.value[screenId];
+        const sameOption = existing
+            && typeof existing === 'object'
+            && !Array.isArray(existing)
+            && String(existing.option) === String(key);
+
+        answers.value = {
+            ...answers.value,
+            [screenId]: {
+                option: String(key),
+                value: sameOption ? existing.value ?? '' : '',
+            },
+        };
+    } else {
+        answers.value[screenId] = key;
+    }
+
+    validationError.value = '';
+    scheduleDraftSave();
+}
+
+function choiceNumberValue() {
+    const screen = currentScreen.value;
+    if (!screen) return '';
+
+    const answer = answers.value[screen.id];
+    return answer && typeof answer === 'object' && !Array.isArray(answer)
+        ? answer.value ?? ''
+        : '';
+}
+
+function setChoiceNumber(rawValue) {
+    const screen = currentScreen.value;
+    if (!screen) return;
+
+    const answer = answers.value[screen.id];
+    const option = answer && typeof answer === 'object' && !Array.isArray(answer)
+        ? answer.option ?? null
+        : null;
+
+    answers.value = {
+        ...answers.value,
+        [screen.id]: {
+            option,
+            value: rawValue,
+        },
+    };
     validationError.value = '';
     scheduleDraftSave();
 }
@@ -573,6 +624,51 @@ function validateCurrent() {
             validationError.value = 'Elige una opción para continuar.';
             return false;
         }
+        return true;
+    }
+
+    if (screen.type === 'single_choice_with_number') {
+        const answer = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+        const option = String(answer.option ?? '').trim();
+        const rawNumber = String(answer.value ?? '').trim();
+
+        if (screen.is_required && option === '') {
+            validationError.value = 'Elige una opción para continuar.';
+            return false;
+        }
+
+        if (option === '') {
+            return true;
+        }
+
+        if (rawNumber === '') {
+            validationError.value = 'Escribe el valor correspondiente a la opción elegida.';
+            return false;
+        }
+
+        const number = Number(rawNumber);
+        if (!Number.isFinite(number)) {
+            validationError.value = 'Escribe un número válido.';
+            return false;
+        }
+
+        if (screen.min !== null && screen.min !== undefined && String(screen.min) !== '' && number < Number(screen.min)) {
+            validationError.value = `El número debe ser mayor o igual a ${screen.min}.`;
+            return false;
+        }
+
+        if (screen.max !== null && screen.max !== undefined && String(screen.max) !== '' && number > Number(screen.max)) {
+            validationError.value = `El número debe ser menor o igual a ${screen.max}.`;
+            return false;
+        }
+
+        answers.value = {
+            ...answers.value,
+            [screen.id]: {
+                option,
+                value: number,
+            },
+        };
         return true;
     }
 
@@ -1121,7 +1217,7 @@ onBeforeUnmount(() => {
 
                     <!-- Single / multiple choice (high-contrast big touch targets) -->
                     <div
-                        v-else-if="currentScreen.type === 'single_choice' || currentScreen.type === 'multiple_choice'"
+                        v-else-if="currentScreen.type === 'single_choice' || currentScreen.type === 'single_choice_with_number' || currentScreen.type === 'multiple_choice'"
                         class="mt-5 grid gap-3"
                         :class="
                             currentScreen.options_display === 'icon_only'
@@ -1178,6 +1274,33 @@ onBeforeUnmount(() => {
                                 ✓
                             </span>
                         </button>
+
+                        <div
+                            v-if="currentScreen.type === 'single_choice_with_number' && isChosen(answers[currentScreen.id]?.option)"
+                            class="col-span-full rounded-2xl border-2 border-primary/20 bg-primary/5 p-4"
+                        >
+                            <label
+                                :for="`choice-number-${currentScreen.id}`"
+                                class="block text-sm font-bold text-text"
+                            >
+                                Valor de la opción elegida
+                            </label>
+                            <input
+                                :id="`choice-number-${currentScreen.id}`"
+                                :value="choiceNumberValue()"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                :min="currentScreen.min ?? undefined"
+                                :max="currentScreen.max ?? undefined"
+                                class="mt-2 min-h-[60px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-4 text-xl font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                                placeholder="Escribe el valor"
+                                @input="setChoiceNumber($event.target.value)"
+                            />
+                            <p v-if="numberHint" class="mt-2 text-sm font-medium text-text/65">
+                                {{ numberHint }}
+                            </p>
+                        </div>
                     </div>
 
                     <!-- List with quantities -->

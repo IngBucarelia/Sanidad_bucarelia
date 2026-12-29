@@ -141,7 +141,7 @@
                                 </div>
                             </template>
 
-                            <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'multiple_choice'">
+                            <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'single_choice_with_number' || currentScreen.type === 'multiple_choice'">
                                 <div>
                                     <p
                                         x-show="currentScreen.catalog_id !== null && currentScreen.catalog_id !== undefined"
@@ -163,7 +163,7 @@
                                                 class="flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition focus-within:ring-2 focus-within:ring-primary/30"
                                                 x-bind:class="(isChosen(option.key) ? 'border-primary bg-primary/5' : 'border-border bg-surface') + ' ' + (shouldStackOption(option) ? 'flex-col justify-center text-center' : '')"
                                             >
-                                                <template x-if="currentScreen.type === 'single_choice'">
+                                                <template x-if="currentScreen.type === 'single_choice' || currentScreen.type === 'single_choice_with_number'">
                                                     <input
                                                         type="radio"
                                                         x-bind:name="'sim-choice-' + currentScreen.id"
@@ -211,6 +211,34 @@
                                             </label>
                                         </template>
                                     </div>
+
+                                    <template x-if="currentScreen.type === 'single_choice_with_number' && isChosen(answers[currentScreen.id]?.option)">
+                                        <div class="mt-3 rounded-2xl border border-primary/20 bg-primary/5 p-3">
+                                            <label
+                                                x-bind:for="'sim-choice-number-' + currentScreen.id"
+                                                class="mb-1.5 block text-[11px] font-semibold text-text"
+                                            >
+                                                Valor de la opción elegida
+                                            </label>
+                                            <input
+                                                x-bind:id="'sim-choice-number-' + currentScreen.id"
+                                                type="number"
+                                                step="any"
+                                                inputmode="decimal"
+                                                placeholder="Escribe un valor"
+                                                x-bind:min="currentScreen.min ?? null"
+                                                x-bind:max="currentScreen.max ?? null"
+                                                x-bind:value="choiceNumberValue()"
+                                                x-on:input="setChoiceNumber($event.target.value)"
+                                                class="block w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-text placeholder:text-text/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                            >
+                                            <p
+                                                x-show="numberHint() !== ''"
+                                                x-text="numberHint()"
+                                                class="mt-2 text-[11px] text-text/50"
+                                            ></p>
+                                        </div>
+                                    </template>
                                 </div>
                             </template>
 

@@ -1,3 +1,19 @@
+function isSingleSelectionType(type) {
+    return type === 'single_choice' || type === 'single_choice_with_number';
+}
+
+function selectedOptionKey(type, answer) {
+    if (type === 'single_choice_with_number') {
+        if (!answer || typeof answer !== 'object' || Array.isArray(answer)) {
+            return null;
+        }
+
+        return answer.option ?? null;
+    }
+
+    return answer ?? null;
+}
+
 function normalizeDefinition(definition) {
     const rawScreens = Array.isArray(definition?.screens) ? definition.screens : [];
     const screensById = {};
@@ -110,7 +126,7 @@ function resolveNextScreenId(normalized, screenId, selectedOptionKey = null) {
         return null;
     }
 
-    if (screen.type === 'single_choice' && selectedOptionKey !== null && selectedOptionKey !== undefined) {
+    if (isSingleSelectionType(screen.type) && selectedOptionKey !== null && selectedOptionKey !== undefined) {
         const selected = String(selectedOptionKey);
         const option = screen.options.find((candidate) => String(candidate.key) === selected);
         const targetScreenId = Number(option?.target_screen_id);
@@ -191,7 +207,7 @@ function edgesForScreen(normalized, screen, { includeSaveButtons = false, exclud
         edges.add(nextId);
     }
 
-    if (screen.type === 'single_choice') {
+    if (isSingleSelectionType(screen.type)) {
         screen.options.forEach((option) => {
             const target = Number(option?.target_screen_id);
             if (Number.isInteger(target) && normalized.screensById[target]) {
@@ -213,7 +229,7 @@ function edgesForScreen(normalized, screen, { includeSaveButtons = false, exclud
 
     screen.options.forEach((option) => {
         const target = Number(option?.target_screen_id);
-        if (screen.type !== 'single_choice' && Number.isInteger(target) && normalized.screensById[target]) {
+        if (!isSingleSelectionType(screen.type) && Number.isInteger(target) && normalized.screensById[target]) {
             edges.add(target);
         }
     });
@@ -333,6 +349,7 @@ export function analyzeFormFlow(definition) {
     allScreens.forEach((screen) => {
         if (
             screen.type !== 'single_choice'
+            && screen.type !== 'single_choice_with_number'
             && screen.type !== 'multiple_choice'
             && screen.type !== 'list_with_quantities'
         ) {
@@ -435,10 +452,10 @@ export function createFormFlow(definition) {
                 return false;
             }
 
-            const selectedOptionKey = current.type === 'single_choice'
-                ? this.answers[current.id] ?? null
+            const optionKey = isSingleSelectionType(current.type)
+                ? selectedOptionKey(current.type, this.answers[current.id])
                 : null;
-            const nextId = resolveNextScreenId(normalized, current.id, selectedOptionKey);
+            const nextId = resolveNextScreenId(normalized, current.id, optionKey);
 
             this.history.push(current.id);
 

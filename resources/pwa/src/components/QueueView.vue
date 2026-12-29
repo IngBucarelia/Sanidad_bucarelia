@@ -146,6 +146,16 @@ async function openDetail(record) {
             }
 
             displayValue = parts.length > 0 ? parts.join(', ') : '—';
+        } else if (screen?.type === 'single_choice_with_number') {
+            const optionMap = new Map((Array.isArray(screen.options) ? screen.options : []).map((opt) => [String(opt.key), opt.label]));
+            const answer = rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue) ? rawValue : {};
+            const optionKey = String(answer.option || '');
+            const optionLabel = optionMap.get(optionKey) || optionKey;
+            const numericValue = answer.value;
+
+            displayValue = optionKey && numericValue !== null && numericValue !== undefined && String(numericValue).trim() !== ''
+                ? `${optionLabel}: ${numericValue}`
+                : '—';
         } else if (screen?.options && Array.isArray(screen.options)) {
             const optionMap = new Map(screen.options.map((opt) => [String(opt.key), opt.label]));
             if (Array.isArray(rawValue)) {

@@ -151,7 +151,9 @@
                     />
                 </div>
             </div>
-        @elseif ($isPhoto)
+        @endif
+
+        @if ($isPhoto)
             <div class="space-y-3">
                 <x-input
                     id="screen-max-photos"
@@ -166,7 +168,9 @@
                     required
                 />
             </div>
-        @elseif ($isChoice)
+        @endif
+
+        @if ($isChoice)
             @php
                 $catalogSelectOptions = ['' => 'Crear opciones propias'] + $catalogs->pluck('name', 'id')->all();
             @endphp
@@ -175,6 +179,10 @@
                 @if ($preview['type'] === \App\Models\FormScreen::TYPE_LIST_WITH_QUANTITIES)
                     <div class="rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-text/70">
                         En esta pantalla la persona verá todas las opciones con un campo numérico entero (mínimo 0).
+                    </div>
+                @elseif ($preview['type'] === \App\Models\FormScreen::TYPE_SINGLE_CHOICE_WITH_NUMBER)
+                    <div class="rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-text/70">
+                        La persona elegirá una sola opción y después escribirá el valor numérico correspondiente. Puedes usar límites mínimos y máximos.
                     </div>
                 @endif
 

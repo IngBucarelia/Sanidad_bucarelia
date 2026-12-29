@@ -182,6 +182,10 @@ const registerFormFlowSimulator = (Alpine) => {
                 return Array.isArray(value) && value.includes(key);
             }
 
+            if (this.currentScreen.type === 'single_choice_with_number') {
+                return value && typeof value === 'object' && ! Array.isArray(value) && value.option === key;
+            }
+
             return value === key;
         },
 
@@ -190,7 +194,55 @@ const registerFormFlowSimulator = (Alpine) => {
                 return;
             }
 
-            this.answers[this.currentScreen.id] = key;
+            if (this.currentScreen.type === 'single_choice_with_number') {
+                const current = this.answers[this.currentScreen.id];
+                const sameOption = current
+                    && typeof current === 'object'
+                    && ! Array.isArray(current)
+                    && current.option === key;
+                this.answers = {
+                    ...this.answers,
+                    [this.currentScreen.id]: {
+                        option: key,
+                        value: sameOption ? current.value ?? '' : '',
+                    },
+                };
+            } else {
+                this.answers[this.currentScreen.id] = key;
+            }
+            this.validationError = '';
+        },
+
+        choiceNumberValue() {
+            if (! this.currentScreen) {
+                return '';
+            }
+
+            const answer = this.answers[this.currentScreen.id];
+
+            return answer && typeof answer === 'object' && ! Array.isArray(answer)
+                ? answer.value ?? ''
+                : '';
+        },
+
+        setChoiceNumber(rawValue) {
+            if (! this.currentScreen) {
+                return;
+            }
+
+            const screenId = this.currentScreen.id;
+            const answer = this.answers[screenId];
+            const option = answer && typeof answer === 'object' && ! Array.isArray(answer)
+                ? answer.option ?? null
+                : null;
+
+            this.answers = {
+                ...this.answers,
+                [screenId]: {
+                    option,
+                    value: rawValue,
+                },
+            };
             this.validationError = '';
         },
 
@@ -322,6 +374,55 @@ const registerFormFlowSimulator = (Alpine) => {
                 if (screen.is_required && (value === undefined || value === null || value === '')) {
                     return this.fail('Elige una opción para continuar.');
                 }
+
+                return true;
+            }
+
+            if (screen.type === 'single_choice_with_number') {
+                const answer = value && typeof value === 'object' && ! Array.isArray(value) ? value : {};
+                const option = String(answer.option ?? '').trim();
+                const rawNumber = String(answer.value ?? '').trim();
+
+                if (screen.is_required && option === '') {
+                    return this.fail('Elige una opción para continuar.');
+                }
+
+                if (option === '') {
+                    return true;
+                }
+
+                if (rawNumber === '') {
+                    return this.fail('Escribe el valor correspondiente a la opción elegida.');
+                }
+
+                const number = Number(rawNumber);
+
+                if (! Number.isFinite(number)) {
+                    return this.fail('Escribe un número válido.');
+                }
+
+                const min = screen.min !== null && screen.min !== undefined && String(screen.min) !== ''
+                    ? Number(screen.min)
+                    : null;
+                const max = screen.max !== null && screen.max !== undefined && String(screen.max) !== ''
+                    ? Number(screen.max)
+                    : null;
+
+                if (min !== null && Number.isFinite(min) && number < min) {
+                    return this.fail(`El número debe ser mayor o igual a ${screen.min}.`);
+                }
+
+                if (max !== null && Number.isFinite(max) && number > max) {
+                    return this.fail(`El número debe ser menor o igual a ${screen.max}.`);
+                }
+
+                this.answers = {
+                    ...this.answers,
+                    [screen.id]: {
+                        option,
+                        value: number,
+                    },
+                };
 
                 return true;
             }
