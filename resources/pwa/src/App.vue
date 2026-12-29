@@ -230,6 +230,8 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
                 }
 
                 showToast('Se encontró una nueva versión. Se aplicará cuando vuelvas a abrir la app.', 'warning');
+            } else if (manual) {
+                showToast('Nueva versión descargada. Se aplicará al terminar la operación actual.', 'warning');
             }
         }
 

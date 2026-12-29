@@ -7,13 +7,14 @@ export const checkingSwUpdate = ref(false);
 let registration = null;
 let waitingWorker = null;
 let reloadRequestedByApp = false;
+let reloadDeferredUntilFormCloses = false;
 let resolveActivationWait = null;
 let activationInFlight = null;
 let isFillingRecordGetter = () => false;
 
 /**
  * Configure a callback telling the updater whether the user is currently filling a record.
- * While true, the app MUST NEVER activate a waiting Service Worker or reload the page.
+ * The worker may activate in the background, but the page reload waits until the record closes.
  */
 export function setRecordLockChecker(getter) {
     if (typeof getter === 'function') {
@@ -29,11 +30,9 @@ function markWaitingWorker(worker) {
     waitingWorker = worker;
     updateAvailable.value = true;
 
-    if (!isFillingRecordGetter()) {
-        window.setTimeout(() => {
-            applyPendingUpdate();
-        }, 0);
-    }
+    window.setTimeout(() => {
+        applyPendingUpdate();
+    }, 0);
 }
 
 function completeActivationWait(result) {
@@ -44,11 +43,17 @@ function completeActivationWait(result) {
 }
 
 function reloadWithUpdatedApp() {
-    if (!reloadRequestedByApp || isFillingRecordGetter()) {
+    if (!reloadRequestedByApp) {
+        return;
+    }
+
+    if (isFillingRecordGetter()) {
+        reloadDeferredUntilFormCloses = true;
         return;
     }
 
     reloadRequestedByApp = false;
+    reloadDeferredUntilFormCloses = false;
     updateAvailable.value = false;
     completeActivationWait(true);
     window.location.reload();
@@ -163,7 +168,7 @@ export async function checkForCodeUpdate() {
 }
 
 /**
- * Safely activate a waiting Service Worker and reload ONLY if no record is being filled.
+ * Activate a waiting Service Worker and defer reloading until no record is being filled.
  */
 export function applyPendingUpdate() {
     if (activationInFlight) {
@@ -181,11 +186,13 @@ async function applyPendingUpdateInternal() {
     const worker = waitingWorker || registration?.waiting;
 
     if (!worker) {
-        return { applied: false, reason: 'not-ready' };
-    }
+        if (reloadDeferredUntilFormCloses && !isFillingRecordGetter()) {
+            reloadRequestedByApp = true;
+            reloadWithUpdatedApp();
+            return { applied: true, reason: null };
+        }
 
-    if (isFillingRecordGetter()) {
-        return { applied: false, reason: 'record-open' };
+        return { applied: false, reason: 'not-ready' };
     }
 
     reloadRequestedByApp = true;
@@ -210,6 +217,7 @@ async function applyPendingUpdateInternal() {
         const onStateChange = () => {
             if (worker.state === 'activated') {
                 finish(true);
+                waitingWorker = null;
                 reloadWithUpdatedApp();
             }
         };

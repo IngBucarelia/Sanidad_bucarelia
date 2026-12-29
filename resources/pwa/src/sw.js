@@ -4,7 +4,7 @@ import { registerRoute } from 'workbox-routing';
 import { NetworkFirst } from 'workbox-strategies';
 
 const APP_PATH = '__PWA_APP_PATH__';
-const SHELL_CACHE_NAME = 'bucarelia-pwa-shell-v2';
+const SHELL_CACHE_NAME = 'bucarelia-pwa-shell-v3';
 const SHELL_CACHE_PREFIX = 'bucarelia-pwa-shell-';
 
 // The app requests activation only after confirming that no form is open.
