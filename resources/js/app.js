@@ -1,8 +1,6 @@
 import './bootstrap';
 import 'leaflet/dist/leaflet.css';
-import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
-import { MarkerClusterGroup } from 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
 import QRCode from 'qrcode';
 
@@ -553,8 +551,8 @@ const registerProjectRecordsMap = (Alpine) => {
 
     Alpine.data('projectRecordsMap', (initialPoints = []) => ({
         map: null,
-        cluster: null,
         directMarkers: [],
+        markersById: new Map(),
         points: Array.isArray(initialPoints) ? initialPoints : [],
         pointCount: Array.isArray(initialPoints) ? initialPoints.length : 0,
 
@@ -586,14 +584,9 @@ const registerProjectRecordsMap = (Alpine) => {
                 return;
             }
 
-            if (this.cluster) {
-                this.cluster.clearLayers();
-                this.cluster.remove();
-                this.cluster = null;
-            }
-
             this.directMarkers.forEach((marker) => marker.remove());
             this.directMarkers = [];
+            this.markersById.clear();
             const validPoints = [];
 
             safePoints.forEach((point) => {
@@ -614,23 +607,7 @@ const registerProjectRecordsMap = (Alpine) => {
                 validPoints.push({ point, latitude, longitude });
             });
 
-            const locations = new Set(
-                validPoints.map(({ latitude, longitude }) => `${latitude.toFixed(6)},${longitude.toFixed(6)}`),
-            );
-            const useCluster = validPoints.length > 1;
             const bounds = [];
-
-            if (useCluster) {
-                this.cluster = new MarkerClusterGroup({
-                    showCoverageOnHover: false,
-                    zoomToBoundsOnClick: false,
-                    spiderfyOnEveryZoom: true,
-                    spiderfyOnMaxZoom: true,
-                    spiderfyDistanceMultiplier: 1.4,
-                    maxClusterRadius: 60,
-                });
-                this.map.addLayer(this.cluster);
-            }
 
             validPoints.forEach(({ point, latitude, longitude }) => {
                 const markerColor = point.flag === 'ok' ? '#1F5C33' : '#F59E0B';
@@ -668,12 +645,9 @@ const registerProjectRecordsMap = (Alpine) => {
                     </div>
                 `);
 
-                if (this.cluster) {
-                    this.cluster.addLayer(marker);
-                } else {
-                    marker.addTo(this.map);
-                    this.directMarkers.push(marker);
-                }
+                marker.addTo(this.map);
+                this.directMarkers.push(marker);
+                this.markersById.set(Number(point.id), marker);
                 bounds.push([latitude, longitude]);
             });
 
@@ -682,10 +656,25 @@ const registerProjectRecordsMap = (Alpine) => {
             const focusPoints = () => {
                 this.map?.invalidateSize();
 
-                if (locations.size === 1 && validPoints.length > 0) {
-                    this.map?.setView(bounds[0], 17, { animate: false });
+                if (bounds.length === 1) {
+                    this.map?.setView(bounds[0], 18, { animate: false });
                 } else if (bounds.length > 1) {
-                    this.map?.fitBounds(bounds, { padding: [48, 48], maxZoom: 17, animate: false });
+                    const latitudes = bounds.map(([latitude]) => latitude);
+                    const longitudes = bounds.map(([, longitude]) => longitude);
+                    const minLatitude = Math.min(...latitudes);
+                    const maxLatitude = Math.max(...latitudes);
+                    const minLongitude = Math.min(...longitudes);
+                    const maxLongitude = Math.max(...longitudes);
+                    const pointsAreClose = maxLatitude - minLatitude < 0.001 && maxLongitude - minLongitude < 0.001;
+
+                    if (pointsAreClose) {
+                        this.map?.setView([
+                            (minLatitude + maxLatitude) / 2,
+                            (minLongitude + maxLongitude) / 2,
+                        ], 18, { animate: false });
+                    } else {
+                        this.map?.fitBounds(bounds, { padding: [48, 48], maxZoom: 17, animate: false });
+                    }
                 }
             };
 
@@ -693,14 +682,27 @@ const registerProjectRecordsMap = (Alpine) => {
             setTimeout(focusPoints, 250);
         },
 
-        destroy() {
-            if (this.cluster) {
-                this.cluster.clearLayers();
-                this.cluster = null;
+        focusPoint(recordId) {
+            const id = Number(recordId);
+            const point = this.points.find((item) => Number(item.id) === id);
+            const marker = this.markersById.get(id);
+
+            if (! point || ! marker || ! this.map) {
+                return;
             }
 
+            this.directMarkers.forEach((item) => item.setZIndexOffset(500));
+            marker.setZIndexOffset(1000);
+            this.$refs.mapContainer?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            this.map.invalidateSize();
+            this.map.setView([Number(point.lat), Number(point.lng)], 18, { animate: true });
+            setTimeout(() => marker.openPopup(), 250);
+        },
+
+        destroy() {
             this.directMarkers.forEach((marker) => marker.remove());
             this.directMarkers = [];
+            this.markersById.clear();
             this.map?.remove();
             this.map = null;
         },

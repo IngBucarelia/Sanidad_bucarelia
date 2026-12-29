@@ -140,13 +140,13 @@
         </div>
     </div>
 
-    <!-- Clustered Leaflet Map -->
+    <!-- Leaflet Map -->
     <div class="overflow-hidden rounded-2xl border border-border bg-surface shadow-soft-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
             <div>
                 <h3 class="text-sm font-semibold text-text">Mapa de registros</h3>
                 <p class="text-xs text-text/55">
-                    Marcadores agrupados automáticamente ({{ count($mapPoints) }} con coordenadas).
+                    {{ count($mapPoints) }} registros con coordenadas. Usa “Ver en mapa” para localizar cada uno.
                 </p>
             </div>
         </div>
@@ -155,6 +155,7 @@
             wire:ignore
             x-data="projectRecordsMap(@js($mapPoints))"
             x-on:project-records-map-updated.window="updatePoints($event.detail.points || [])"
+            x-on:focus-record-on-map.window="focusPoint($event.detail.id)"
             x-on:open-record-detail-from-map.window="$wire.openRecordDetail($event.detail.id)"
             class="relative"
         >
@@ -244,13 +245,24 @@
                                     {{ $record->photos_count }}
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3.5 text-right">
-                                    <x-button
-                                        variant="secondary"
-                                        size="sm"
-                                        wire:click="openRecordDetail({{ $record->id }})"
-                                    >
-                                        Ver detalle
-                                    </x-button>
+                                    <div class="flex justify-end gap-2">
+                                        @if ($hasGpsCoordinates)
+                                            <x-button
+                                                variant="secondary"
+                                                size="sm"
+                                                x-on:click="$dispatch('focus-record-on-map', { id: {{ $record->id }} })"
+                                            >
+                                                Ver en mapa
+                                            </x-button>
+                                        @endif
+                                        <x-button
+                                            variant="secondary"
+                                            size="sm"
+                                            wire:click="openRecordDetail({{ $record->id }})"
+                                        >
+                                            Ver detalle
+                                        </x-button>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
@@ -276,14 +288,25 @@
                             <x-badge variant="neutral">v{{ $record->version_number }}</x-badge>
                         </div>
 
-                        <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs text-text/65">
                                 {{ $record->device?->name ?? 'Usuario histórico' }} · {{ $record->photos_count }} foto(s) ·
                                 {{ $record->gps_latitude === null || $record->gps_longitude === null ? 'Sin GPS' : ($record->gps_flag === 'ok' ? "GPS ±{$record->gps_accuracy} m" : ($record->gps_flag === 'low_accuracy' ? 'GPS precisión baja' : 'Sin GPS')) }}
                             </span>
-                            <x-button variant="secondary" size="sm" wire:click="openRecordDetail({{ $record->id }})">
-                                Ver detalle
-                            </x-button>
+                            <div class="flex shrink-0 gap-2">
+                                @if ($record->gps_latitude !== null && $record->gps_longitude !== null)
+                                    <x-button
+                                        variant="secondary"
+                                        size="sm"
+                                        x-on:click="$dispatch('focus-record-on-map', { id: {{ $record->id }} })"
+                                    >
+                                        Ver en mapa
+                                    </x-button>
+                                @endif
+                                <x-button variant="secondary" size="sm" wire:click="openRecordDetail({{ $record->id }})">
+                                    Ver detalle
+                                </x-button>
+                            </div>
                         </div>
                     </li>
                 @endforeach
