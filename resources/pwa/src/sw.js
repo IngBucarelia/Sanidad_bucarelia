@@ -11,7 +11,7 @@ const SHELL_CACHE_PREFIX = 'bucarelia-pwa-shell-';
 // The app explicitly sends { type: 'SKIP_WAITING' } only when the user is NOT filling a record.
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
-        self.skipWaiting();
+        event.waitUntil(self.skipWaiting());
     }
 });
 

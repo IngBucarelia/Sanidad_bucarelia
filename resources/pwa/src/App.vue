@@ -68,6 +68,7 @@ const storageInfo = ref({
 });
 
 const syncing = ref(false);
+const applyingUpdate = ref(false);
 const syncMessage = ref('');
 const statusToast = ref('');
 const statusTone = ref('info'); // 'info' | 'success' | 'warning' | 'danger'
@@ -244,8 +245,9 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
                 );
             } else if (manual) {
                 showToast('Nueva versión encontrada. Aplicando actualización...', 'success');
-                if (!applyPendingUpdate()) {
-                    showToast('La nueva versión no está lista todavía. Pulsa «Aplicar ahora».', 'warning');
+                const updateResult = await applyPendingUpdate();
+                if (!updateResult.applied) {
+                    showToast('No se pudo activar la actualización todavía. Usa «Aplicar ahora» de nuevo.', 'warning');
                 }
             } else {
                 showToast('Hay una nueva versión de la app disponible.', 'info');
@@ -408,13 +410,33 @@ async function handleInstallClick() {
     }
 }
 
-function handleApplyUpdateClick() {
+async function handleApplyUpdateClick() {
     if (isFillingRecord.value) {
         showToast('Termina o cierra el registro actual antes de recargar la app.', 'warning');
         return;
     }
 
-    applyPendingUpdate();
+    if (applyingUpdate.value) {
+        return;
+    }
+
+    applyingUpdate.value = true;
+    showToast('Aplicando la nueva versión...', 'info');
+
+    try {
+        const result = await applyPendingUpdate();
+
+        if (!result.applied) {
+            showToast(
+                result.reason === 'not-ready'
+                    ? 'La actualización aún no está lista. Pulsa «Actualizar app» e inténtalo de nuevo.'
+                    : 'El navegador no activó la actualización. Cierra y vuelve a abrir la aplicación.',
+                'warning'
+            );
+        }
+    } finally {
+        applyingUpdate.value = false;
+    }
 }
 
 function onOnline() {
@@ -546,10 +568,11 @@ onBeforeUnmount(() => {
                     <span>Hay una nueva versión de la app disponible.</span>
                     <button
                         type="button"
+                        :disabled="applyingUpdate"
                         class="rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-primary-light"
                         @click="handleApplyUpdateClick"
                     >
-                        Aplicar ahora
+                        {{ applyingUpdate ? 'Aplicando...' : 'Aplicar ahora' }}
                     </button>
                 </template>
             </div>

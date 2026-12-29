@@ -8,6 +8,7 @@ export const checkingSwUpdate = ref(false);
 let registration = null;
 let waitingWorker = null;
 let reloadRequestedByApp = false;
+let resolveActivationWait = null;
 let isFillingRecordGetter = () => false;
 
 /**
@@ -31,6 +32,26 @@ function markWaitingWorker(worker) {
     if (isFillingRecordGetter()) {
         updateDeferredByForm.value = true;
     }
+}
+
+function completeActivationWait(result) {
+    if (resolveActivationWait) {
+        resolveActivationWait(result);
+        resolveActivationWait = null;
+    }
+}
+
+function reloadWithUpdatedApp() {
+    if (!reloadRequestedByApp || isFillingRecordGetter()) {
+        updateDeferredByForm.value = reloadRequestedByApp;
+        return;
+    }
+
+    reloadRequestedByApp = false;
+    updateAvailable.value = false;
+    updateDeferredByForm.value = false;
+    completeActivationWait(true);
+    window.location.reload();
 }
 
 function waitForInstallation(worker) {
@@ -96,18 +117,7 @@ export async function registerPwaServiceWorker() {
         });
 
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!reloadRequestedByApp) {
-                return;
-            }
-
-            // Double-check the safety lock before ever reloading
-            if (isFillingRecordGetter()) {
-                updateDeferredByForm.value = true;
-                return;
-            }
-
-            reloadRequestedByApp = false;
-            window.location.reload();
+            reloadWithUpdatedApp();
         });
 
         return registration;
@@ -155,20 +165,62 @@ export async function checkForCodeUpdate() {
 /**
  * Safely activate a waiting Service Worker and reload ONLY if no record is being filled.
  */
-export function applyPendingUpdate() {
+export async function applyPendingUpdate() {
     const worker = waitingWorker || registration?.waiting;
 
     if (!worker) {
-        return false;
+        return { applied: false, reason: 'not-ready' };
     }
 
     if (isFillingRecordGetter()) {
         updateDeferredByForm.value = true;
-        return false;
+        return { applied: false, reason: 'record-open' };
     }
 
     reloadRequestedByApp = true;
-    worker.postMessage({ type: 'SKIP_WAITING' });
 
-    return true;
+    const activationResult = await new Promise((resolve) => {
+        let finished = false;
+        let timeoutId = null;
+
+        const finish = (result) => {
+            if (finished) {
+                return;
+            }
+
+            finished = true;
+            window.clearTimeout(timeoutId);
+            worker.removeEventListener('statechange', onStateChange);
+            if (resolveActivationWait === finish) {
+                resolveActivationWait = null;
+            }
+            resolve(result);
+        };
+        const onStateChange = () => {
+            if (worker.state === 'activated') {
+                finish(true);
+                reloadWithUpdatedApp();
+            }
+        };
+
+        resolveActivationWait = finish;
+        worker.addEventListener('statechange', onStateChange);
+        timeoutId = window.setTimeout(() => finish(false), 8000);
+
+        try {
+            worker.postMessage({ type: 'SKIP_WAITING' });
+            onStateChange();
+        } catch {
+            finish(false);
+        }
+    });
+
+    if (!activationResult) {
+        reloadRequestedByApp = false;
+    }
+
+    return {
+        applied: activationResult,
+        reason: activationResult ? null : 'activation-timeout',
+    };
 }
