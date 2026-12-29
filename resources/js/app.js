@@ -555,6 +555,7 @@ const registerProjectRecordsMap = (Alpine) => {
         map: null,
         cluster: null,
         directMarkers: [],
+        points: Array.isArray(initialPoints) ? initialPoints : [],
         pointCount: Array.isArray(initialPoints) ? initialPoints.length : 0,
 
         init() {
@@ -572,22 +573,25 @@ const registerProjectRecordsMap = (Alpine) => {
                     attribution: '&copy; OpenStreetMap contributors',
                 }).addTo(this.map);
 
-                this.cluster = L.markerClusterGroup();
-                this.map.addLayer(this.cluster);
-
-                this.updatePoints(initialPoints);
+                this.updatePoints(this.points);
             });
         },
 
         updatePoints(points) {
             const safePoints = Array.isArray(points) ? points : [];
+            this.points = safePoints;
 
-            if (! this.map || ! this.cluster) {
+            if (! this.map) {
                 this.pointCount = safePoints.length;
                 return;
             }
 
-            this.cluster.clearLayers();
+            if (this.cluster) {
+                this.cluster.clearLayers();
+                this.cluster.remove();
+                this.cluster = null;
+            }
+
             this.directMarkers.forEach((marker) => marker.remove());
             this.directMarkers = [];
             const validPoints = [];
@@ -610,8 +614,13 @@ const registerProjectRecordsMap = (Alpine) => {
                 validPoints.push({ point, latitude, longitude });
             });
 
-            const useDirectMarkers = validPoints.length <= 50;
+            const useCluster = validPoints.length > 50 && typeof L.markerClusterGroup === 'function';
             const bounds = [];
+
+            if (useCluster) {
+                this.cluster = L.markerClusterGroup();
+                this.map.addLayer(this.cluster);
+            }
 
             validPoints.forEach(({ point, latitude, longitude }) => {
                 const markerColor = point.flag === 'ok' ? '#1F5C33' : '#F59E0B';
@@ -649,11 +658,11 @@ const registerProjectRecordsMap = (Alpine) => {
                     </div>
                 `);
 
-                if (useDirectMarkers) {
+                if (this.cluster) {
+                    this.cluster.addLayer(marker);
+                } else {
                     marker.addTo(this.map);
                     this.directMarkers.push(marker);
-                } else {
-                    this.cluster.addLayer(marker);
                 }
                 bounds.push([latitude, longitude]);
             });
@@ -672,6 +681,18 @@ const registerProjectRecordsMap = (Alpine) => {
 
             requestAnimationFrame(focusPoints);
             setTimeout(focusPoints, 250);
+        },
+
+        destroy() {
+            if (this.cluster) {
+                this.cluster.clearLayers();
+                this.cluster = null;
+            }
+
+            this.directMarkers.forEach((marker) => marker.remove());
+            this.directMarkers = [];
+            this.map?.remove();
+            this.map = null;
         },
     }));
 };
