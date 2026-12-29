@@ -252,4 +252,11 @@ class WorkersTab extends Component
     {
         return preg_replace('/[^0-9]/', '', trim($value)) ?? '';
     }
+
+    private function showFeedback(string $type, string $message): void
+    {
+        $this->feedbackType = $type;
+        $this->feedbackMessage = $message;
+        $this->feedbackKey++;
+    }
 }
