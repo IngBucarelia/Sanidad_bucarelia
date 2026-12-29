@@ -35,7 +35,14 @@ import ProjectsView from './components/ProjectsView.vue';
 import QueueView from './components/QueueView.vue';
 import WorkerIdentityView from './components/WorkerIdentityView.vue';
 
-const { isIos, isInstalled, hasNativePrompt, canShowInstallButton, promptAndroidInstall } = useInstallPrompt();
+const {
+    isIos,
+    isInstalled,
+    isSecureContext,
+    hasNativePrompt,
+    canShowInstallButton,
+    promptAndroidInstall,
+} = useInstallPrompt();
 
 const booting = ref(true);
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -385,6 +392,14 @@ async function handleInstallClick() {
         return;
     }
 
+    if (!isSecureContext.value) {
+        showToast(
+            'La instalación necesita abrir esta página mediante HTTPS. Pide al administrador corregir la dirección segura.',
+            'warning'
+        );
+        return;
+    }
+
     if (iosDialogRef.value) {
         iosDialogRef.value.open();
     }
@@ -640,6 +655,7 @@ onBeforeUnmount(() => {
                 :is-online="isOnline"
                 :is-ios="isIos"
                 :is-installed="isInstalled"
+                :is-secure-context="isSecureContext"
                 :initial-code="initialActivationCode"
                 :can-cancel="connections.length > 0"
                 @activated="handleActivated"

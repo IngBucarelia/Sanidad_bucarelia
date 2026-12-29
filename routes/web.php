@@ -13,16 +13,19 @@ use App\Livewire\Projects\ImportCyberTracker;
 use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
 use App\Livewire\Users\Index as UsersIndex;
+use App\Http\Middleware\RedirectInsecurePwaRequests;
 use App\Http\Controllers\ProjectRecordExportController;
 use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/app/sw.js', [PwaController::class, 'serviceWorker'])->name('pwa.sw');
-Route::get('/app/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
-Route::get('/app/{any?}', [PwaController::class, 'index'])
-    ->where('any', '.*')
-    ->name('pwa.index');
+Route::middleware(RedirectInsecurePwaRequests::class)->group(function () {
+    Route::get('/app/sw.js', [PwaController::class, 'serviceWorker'])->name('pwa.sw');
+    Route::get('/app/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+    Route::get('/app/{any?}', [PwaController::class, 'index'])
+        ->where('any', '.*')
+        ->name('pwa.index');
+});
 
 Route::get('/', function () {
     return Auth::check()

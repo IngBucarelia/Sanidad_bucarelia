@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 const deferredPrompt = ref(null);
 const isInstalled = ref(false);
 const isIos = ref(false);
+const isSecureContext = ref(true);
 const initialized = ref(false);
 
 function detectStandalone() {
@@ -39,14 +40,23 @@ export function initInstallPrompt() {
     initialized.value = true;
     isInstalled.value = detectStandalone();
     isIos.value = detectIosDevice();
+    isSecureContext.value = window.isSecureContext !== false;
+    deferredPrompt.value = window.__PWA_INSTALL_PROMPT__ || null;
 
-    window.addEventListener('beforeinstallprompt', (event) => {
+    const captureInstallPrompt = (event) => {
         event.preventDefault();
         deferredPrompt.value = event;
+        window.__PWA_INSTALL_PROMPT__ = event;
+    };
+
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
+    window.addEventListener('pwa-install-prompt-ready', () => {
+        deferredPrompt.value = window.__PWA_INSTALL_PROMPT__ || deferredPrompt.value;
     });
 
     window.addEventListener('appinstalled', () => {
         deferredPrompt.value = null;
+        window.__PWA_INSTALL_PROMPT__ = null;
         isInstalled.value = true;
     });
 
@@ -56,6 +66,7 @@ export function initInstallPrompt() {
             if (event.matches) {
                 isInstalled.value = true;
                 deferredPrompt.value = null;
+                window.__PWA_INSTALL_PROMPT__ = null;
             }
         };
 
@@ -71,12 +82,14 @@ export function useInstallPrompt() {
     const canShowInstallButton = computed(() => ! isInstalled.value);
 
     async function promptAndroidInstall() {
-        if (!deferredPrompt.value) {
+        const promptEvent = deferredPrompt.value || window.__PWA_INSTALL_PROMPT__;
+
+        if (!promptEvent) {
             return 'unavailable';
         }
 
-        const promptEvent = deferredPrompt.value;
         deferredPrompt.value = null;
+        window.__PWA_INSTALL_PROMPT__ = null;
 
         await promptEvent.prompt();
         const choice = await promptEvent.userChoice;
@@ -92,6 +105,7 @@ export function useInstallPrompt() {
     return {
         isInstalled,
         isIos,
+        isSecureContext,
         hasNativePrompt: computed(() => Boolean(deferredPrompt.value)),
         canShowInstallButton,
         promptAndroidInstall,

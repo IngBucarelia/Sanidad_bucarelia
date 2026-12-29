@@ -22,6 +22,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    isSecureContext: {
+        type: Boolean,
+        default: true,
+    },
     initialCode: {
         type: String,
         default: '',
@@ -40,6 +44,7 @@ const scanning = ref(false);
 const errorMessage = ref('');
 const fieldErrors = ref({});
 const videoRef = ref(null);
+const qrFileRef = ref(null);
 let scanner = null;
 
 function normalizeCode(value) {
@@ -50,21 +55,47 @@ function codeFromQr(raw) {
     const value = String(raw || '').trim();
 
     try {
-        const url = new URL(value, window.location.origin);
-        return normalizeCode(url.searchParams.get('activation') || value);
+        const url = new URL(value);
+        return normalizeCode(url.searchParams.get('activation') || '');
     } catch {
-        return normalizeCode(value);
+        return /^[A-Z0-9]{6,12}$/i.test(value) ? normalizeCode(value) : '';
     }
+}
+
+function createUuid() {
+    if (typeof crypto !== 'undefined') {
+        if (typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+
+        if (typeof crypto.getRandomValues === 'function') {
+            const bytes = crypto.getRandomValues(new Uint8Array(16));
+            bytes[6] = (bytes[6] & 0x0f) | 0x40;
+            bytes[8] = (bytes[8] & 0x3f) | 0x80;
+            const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+            return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+        }
+    }
+
+    const randomHex = (length) =>
+        Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
+    return `${randomHex(8)}-${randomHex(4)}-4${randomHex(3)}-${(
+        8 + Math.floor(Math.random() * 4)
+    ).toString(16)}${randomHex(3)}-${randomHex(12)}`;
 }
 
 async function ensureInstallationId() {
     let installationId = await getMeta('device_installation_id', null);
+    const validUuid =
+        typeof installationId === 'string'
+        && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            installationId
+        );
 
-    if (!installationId) {
-        installationId =
-            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-                ? crypto.randomUUID()
-                : `install-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (!validUuid) {
+        installationId = createUuid();
         await setMeta('device_installation_id', installationId);
     }
 
@@ -128,7 +159,16 @@ async function startScanner() {
         return;
     }
 
+    if (!props.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        errorMessage.value =
+            'La cámara del navegador necesita una conexión HTTPS. Puedes elegir una foto del QR o escribir el código.';
+        return;
+    }
+
     try {
+        scanning.value = true;
+        await nextTick();
+
         if (!scanner) {
             scanner = new QrScanner(
                 videoRef.value,
@@ -143,17 +183,68 @@ async function startScanner() {
                     preferredCamera: 'environment',
                     highlightScanRegion: true,
                     highlightCodeOutline: true,
+                    returnDetailedScanResult: true,
                 }
             );
         }
 
-        scanning.value = true;
-        await nextTick();
         await scanner.start();
-    } catch {
+    } catch (error) {
         scanning.value = false;
-        errorMessage.value = 'No se pudo abrir la cámara. Puedes escribir el código manualmente.';
+        errorMessage.value = scannerErrorMessage(error);
     }
+}
+
+function scannerErrorMessage(error) {
+    if (!window.isSecureContext || error?.name === 'SecurityError') {
+        return 'La cámara solo funciona al abrir la app mediante HTTPS. Puedes elegir una foto del QR o escribir el código.';
+    }
+
+    if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') {
+        return 'El navegador bloqueó el permiso de cámara. Habilítalo en la configuración del sitio o usa una foto del QR.';
+    }
+
+    if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') {
+        return 'El navegador no encontró una cámara disponible. Puedes elegir una foto del QR o escribir el código.';
+    }
+
+    if (error?.name === 'NotReadableError' || error?.name === 'TrackStartError') {
+        return 'La cámara está ocupada por otra aplicación. Ciérrala e intenta nuevamente, o usa una foto del QR.';
+    }
+
+    return 'No se pudo abrir la cámara. Puedes elegir una foto del QR o escribir el código manualmente.';
+}
+
+async function scanQrImage(event) {
+    const file = event?.target?.files?.[0];
+
+    if (!file) {
+        return;
+    }
+
+    errorMessage.value = '';
+
+    try {
+        const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
+        code.value = codeFromQr(result?.data || result);
+
+        if (!code.value) {
+            errorMessage.value = 'La imagen no contiene un código de activación válido.';
+            return;
+        }
+
+        await submit();
+    } catch {
+        errorMessage.value = 'No se encontró un QR válido en esa imagen. Intenta con otra foto.';
+    } finally {
+        if (qrFileRef.value) {
+            qrFileRef.value.value = '';
+        }
+    }
+}
+
+function openQrImagePicker() {
+    qrFileRef.value?.click();
 }
 
 function stopScanner() {
@@ -225,6 +316,24 @@ onBeforeUnmount(() => {
                     @click="startScanner"
                 >
                     Escanear QR
+                </button>
+
+                <input
+                    ref="qrFileRef"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    class="hidden"
+                    @change="scanQrImage"
+                />
+                <button
+                    v-if="!scanning"
+                    type="button"
+                    class="min-h-[48px] w-full rounded-2xl border border-primary/30 bg-surface px-4 py-2.5 text-sm font-semibold text-primary transition hover:border-primary/60 hover:bg-primary/5 disabled:opacity-50"
+                    :disabled="!isOnline || loading"
+                    @click="openQrImagePicker"
+                >
+                    Tomar o elegir foto del QR
                 </button>
 
                 <div class="relative flex items-center gap-3 py-1 text-xs font-semibold text-text/40">

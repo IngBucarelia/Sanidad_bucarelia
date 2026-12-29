@@ -159,7 +159,10 @@ class DevicesTab extends Component
     {
         $this->activationId = $activation->id;
         $this->activationCode = $activation->code;
-        $this->activationUrl = route('pwa.index').'?activation='.urlencode($activation->code);
+        $activationUrl = route('pwa.index').'?activation='.urlencode($activation->code);
+        $this->activationUrl = app()->environment('production')
+            ? preg_replace('/^http:/i', 'https:', $activationUrl) ?? $activationUrl
+            : $activationUrl;
         $this->activationExpiresAt = $activation->expires_at->toISOString();
     }
 

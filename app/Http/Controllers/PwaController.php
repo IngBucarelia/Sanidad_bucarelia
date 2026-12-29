@@ -48,7 +48,17 @@ class PwaController extends Controller
         $configJson = json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
         $manifestLink = '<link rel="manifest" href="'.e($appPath).'/manifest.webmanifest">';
         $configScript = '<script>window.__PWA_CONFIG__='.$configJson.';</script>';
-        $headContent = $manifestLink."\n".$configScript."\n";
+        $installPromptBridge = <<<'HTML'
+<script>
+window.__PWA_INSTALL_PROMPT__ = null;
+window.addEventListener('beforeinstallprompt', function (event) {
+    event.preventDefault();
+    window.__PWA_INSTALL_PROMPT__ = event;
+    window.dispatchEvent(new CustomEvent('pwa-install-prompt-ready'));
+});
+</script>
+HTML;
+        $headContent = $installPromptBridge."\n".$manifestLink."\n".$configScript."\n";
 
         $html = str_contains($html, '</head>')
             ? str_replace('</head>', $headContent.'</head>', $html)
