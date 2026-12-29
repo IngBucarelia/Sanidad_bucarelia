@@ -617,19 +617,17 @@ const registerProjectRecordsMap = (Alpine) => {
             const locations = new Set(
                 validPoints.map(({ latitude, longitude }) => `${latitude.toFixed(6)},${longitude.toFixed(6)}`),
             );
-            const hasOverlappingPoints = locations.size < validPoints.length;
-            const useCluster = (
-                validPoints.length > 50
-                || hasOverlappingPoints
-            ) && typeof L.markerClusterGroup === 'function';
+            const useCluster = validPoints.length > 1 && typeof L.markerClusterGroup === 'function';
             const bounds = [];
 
             if (useCluster) {
                 this.cluster = L.markerClusterGroup({
                     showCoverageOnHover: false,
+                    zoomToBoundsOnClick: false,
+                    spiderfyOnEveryZoom: true,
                     spiderfyOnMaxZoom: true,
                     spiderfyDistanceMultiplier: 1.4,
-                    maxClusterRadius: 1,
+                    maxClusterRadius: 60,
                 });
                 this.map.addLayer(this.cluster);
             }
