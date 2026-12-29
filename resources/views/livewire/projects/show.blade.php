@@ -184,7 +184,7 @@
                 >
                     Formulario
                 </button>
-                @if ($canManageFieldAccess)
+                @if ($canManageDevices)
                     <button
                         type="button"
                         role="tab"
@@ -196,6 +196,8 @@
                     >
                         Celulares
                     </button>
+                @endif
+                @if ($canManageWorkers)
                     <button
                         type="button"
                         role="tab"
@@ -428,7 +430,7 @@
                         </div>
                     @endif
                 </div>
-            @elseif ($tab === 'devices' && $canManageFieldAccess)
+            @elseif ($tab === 'devices' && $canManageDevices)
                 <div
                     id="project-panel-devices"
                     role="tabpanel"
@@ -439,7 +441,7 @@
                         :key="'project-devices-tab-'.$project->id"
                     />
                 </div>
-            @elseif ($tab === 'workers' && $canManageFieldAccess)
+            @elseif ($tab === 'workers' && $canManageWorkers)
                 <div
                     id="project-panel-workers"
                     role="tabpanel"

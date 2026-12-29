@@ -166,6 +166,7 @@
                         <tr>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Usuario</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Documento</th>
+                            <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Rol</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Teléfono</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Estado</th>
                             <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-text/60">Última sincronización</th>
@@ -199,6 +200,19 @@
                                 </td>
 
                                 <td class="whitespace-nowrap px-6 py-4 text-text/75">{{ $user->document ?: '—' }}</td>
+                                <td class="px-6 py-4">
+                                    @if ($user->isAdmin())
+                                        <x-badge variant="primary">Administrador</x-badge>
+                                    @elseif ($user->roles->isNotEmpty())
+                                        <div class="flex flex-wrap gap-1.5">
+                                            @foreach ($user->roles as $role)
+                                                <x-badge variant="neutral">{{ $role->label }}</x-badge>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <span class="text-text/45">Sin rol</span>
+                                    @endif
+                                </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-text/75">{{ $user->phone ?: '—' }}</td>
 
                                 <td class="whitespace-nowrap px-6 py-4">
@@ -277,6 +291,18 @@
                                 <dd class="mt-1 break-words font-medium text-text/80">{{ $user->phone ?: '—' }}</dd>
                             </div>
                             <div class="col-span-2">
+                                <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Rol</dt>
+                                <dd class="mt-1 font-medium text-text/80">
+                                    @if ($user->isAdmin())
+                                        Administrador
+                                    @elseif ($user->roles->isNotEmpty())
+                                        {{ $user->roles->pluck('label')->implode(', ') }}
+                                    @else
+                                        Sin rol
+                                    @endif
+                                </dd>
+                            </div>
+                            <div class="col-span-2">
                                 <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Última sincronización</dt>
                                 <dd class="mt-1 font-medium text-text/80">
                                     {{ $user->last_synced_at ? $user->last_synced_at->locale('es')->translatedFormat('d M Y, H:i') : 'Nunca' }}
@@ -345,7 +371,8 @@
                         :options="$roleOptions"
                         :selected="$role"
                         wire:model="role"
-                        hint="El rol Coordinador permite gestionar proyectos."
+                        :disabled="! $canAssignRoles"
+                        hint="{{ $canAssignRoles ? 'Los permisos del rol determinan el acceso del usuario.' : 'Tu rol no tiene permiso para asignar o cambiar roles.' }}"
                     />
                 </div>
 
@@ -363,18 +390,24 @@
             </div>
 
             <div>
-                <label for="is_active" class="flex w-fit items-start gap-3 {{ $editingSelf ? 'cursor-not-allowed' : 'cursor-pointer' }}">
+                <label for="is_active" class="flex w-fit items-start gap-3 {{ ($editingSelf || ($editingUserId !== null && ! $canToggleEditedUser)) ? 'cursor-not-allowed' : 'cursor-pointer' }}">
                     <input
                         id="is_active"
                         type="checkbox"
                         wire:model="is_active"
-                        @disabled($editingSelf)
+                        @disabled($editingSelf || ($editingUserId !== null && ! $canToggleEditedUser))
                         class="mt-0.5 h-4 w-4 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                     <span>
                         <span class="block text-sm font-medium text-text">Cuenta activa</span>
                         <span class="mt-0.5 block text-xs leading-relaxed text-text/60">
-                            {{ $editingSelf ? 'No puedes desactivar tu propia cuenta.' : 'Los usuarios inactivos no pueden iniciar sesión.' }}
+                            @if ($editingSelf)
+                                No puedes desactivar tu propia cuenta.
+                            @elseif ($editingUserId !== null && ! $canToggleEditedUser)
+                                Tu rol no tiene permiso para activar o desactivar este usuario.
+                            @else
+                                Los usuarios inactivos no pueden iniciar sesión.
+                            @endif
                         </span>
                     </span>
                 </label>

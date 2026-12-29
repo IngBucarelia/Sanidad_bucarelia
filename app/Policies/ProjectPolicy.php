@@ -33,7 +33,7 @@ class ProjectPolicy
 
     public function manageTeam(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.update');
+        return $this->canCoordinate($user, $project, 'projects.team.manage');
     }
 
     public function manageForm(User $user, Project $project): bool
@@ -43,12 +43,12 @@ class ProjectPolicy
 
     public function manageDevices(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.update');
+        return $this->canCoordinate($user, $project, 'projects.devices.manage');
     }
 
     public function manageWorkers(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.update');
+        return $this->canCoordinate($user, $project, 'projects.workers.manage');
     }
 
     public function viewRecords(User $user, Project $project): bool

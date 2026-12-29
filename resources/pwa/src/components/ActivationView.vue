@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import QrScanner from 'qr-scanner';
 import { getMeta, setMeta } from '../db';
-import { activateDevice, ApiError, detectDeviceName } from '../services/api';
+import { activateDevice, ApiError } from '../services/api';
 import AppBrandIcon from './AppBrandIcon.vue';
 
 const props = defineProps({
@@ -39,6 +39,7 @@ const props = defineProps({
 const emit = defineEmits(['activated', 'install', 'cancel']);
 
 const code = ref(String(props.initialCode || '').toUpperCase());
+const deviceName = ref('');
 const loading = ref(false);
 const scanning = ref(false);
 const errorMessage = ref('');
@@ -122,6 +123,13 @@ async function submit() {
         return;
     }
 
+    const cleanDeviceName = deviceName.value.trim();
+    if (cleanDeviceName.length < 2) {
+        errorMessage.value = 'Escribe un nombre para reconocer este celular.';
+        fieldErrors.value = { device_name: ['Escribe el nombre que tendrá este celular.'] };
+        return;
+    }
+
     loading.value = true;
 
     try {
@@ -129,8 +137,9 @@ async function submit() {
         const payload = await activateDevice({
             code: code.value,
             installationId,
-            deviceName: detectDeviceName(),
+            deviceName: cleanDeviceName,
         });
+        await setMeta('device_name', cleanDeviceName);
 
         emit('activated', {
             project_uuid: payload?.project?.uuid,
@@ -175,8 +184,8 @@ async function startScanner() {
                 (result) => {
                     code.value = codeFromQr(result?.data || result);
                     stopScanner();
-                    if (code.value) {
-                        submit();
+                    if (!code.value) {
+                        errorMessage.value = 'El QR no contiene un código de activación válido.';
                     }
                 },
                 {
@@ -252,10 +261,12 @@ function stopScanner() {
     scanning.value = false;
 }
 
-onMounted(() => {
+onMounted(async () => {
     if (props.initialCode) {
         code.value = normalizeCode(props.initialCode);
     }
+
+    deviceName.value = String(await getMeta('device_name', '')).trim();
 });
 
 onBeforeUnmount(() => {
@@ -351,6 +362,28 @@ onBeforeUnmount(() => {
                 </div>
 
                 <form class="space-y-4" @submit.prevent="submit">
+                    <div>
+                        <label for="device-name" class="mb-1.5 block text-sm font-semibold text-text">
+                            Nombre de este celular
+                        </label>
+                        <input
+                            id="device-name"
+                            v-model="deviceName"
+                            type="text"
+                            autocomplete="off"
+                            maxlength="120"
+                            required
+                            placeholder="Ej.: Celular de Juan"
+                            class="w-full rounded-2xl border border-border bg-background/40 px-4 py-3 text-base font-semibold text-text placeholder:text-text/35 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        />
+                        <p class="mt-1.5 text-xs leading-relaxed text-text/60">
+                            Usa el nombre de la persona o una identificación fácil de reconocer en el panel.
+                        </p>
+                        <p v-if="fieldErrors.device_name?.[0]" class="mt-1.5 text-xs font-medium text-danger">
+                            {{ fieldErrors.device_name[0] }}
+                        </p>
+                    </div>
+
                     <div>
                         <label for="activation-code" class="mb-1.5 block text-sm font-semibold text-text">
                             Código de activación

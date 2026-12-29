@@ -91,3 +91,21 @@ Si la base de datos ya está migrada, usa solo:
 ```
 
 El proceso usa `AdminUserSeeder` después de limpiar la caché de configuración. Si el correo ya existe, el usuario y su contraseña no se modifican.
+
+## Roles y permisos del panel
+
+La cuenta cuyo correo coincide con `ADMIN_EMAIL` conserva acceso total al panel, independientemente del rol asignado. Los demás usuarios reciben únicamente los permisos del rol configurado en **Administración > Roles y permisos**.
+
+La migración registra el catálogo de permisos y mantiene las capacidades de los roles existentes que ya podían editar proyectos. En una instalación nueva, despliega la migración y crea el rol inicial `Coordinador` con:
+
+```powershell
+.\deploy.ps1 -Migrate -SeedRoles
+```
+
+Si el despliegue de código y la migración ya se hicieron, ejecuta únicamente:
+
+```powershell
+.\deploy.ps1 -SkipBuild -SeedRoles
+```
+
+Puedes usar `-DryRun` antes del despliegue para comprobar el comando SSH. Ejecutar nuevamente el seeder no reemplaza los permisos personalizados de un rol `Coordinador` existente.

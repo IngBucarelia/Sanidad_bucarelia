@@ -58,38 +58,75 @@
                 @foreach ($devices as $device)
                     <li wire:key="project-device-{{ $device->id }}" class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <p class="break-words text-sm font-semibold text-text">{{ $device->name }}</p>
-                                @if ($device->deactivated_at)
-                                    <x-badge variant="neutral">Desactivado</x-badge>
-                                @else
-                                    <x-badge variant="accent">Activo</x-badge>
-                                @endif
-                            </div>
-                            <p class="mt-1 text-xs text-text/60">Proyecto: {{ $project->name }}</p>
-                            <p class="mt-0.5 text-xs text-text/55">
-                                Última conexión:
-                                {{ $device->last_seen_at?->locale('es')->translatedFormat('d M Y, H:i') ?? 'Aún sin conexión' }}
-                                @if ($device->app_version)
-                                    · App {{ $device->app_version }}
-                                @endif
-                            </p>
+                            @if ($editingDeviceId === $device->id)
+                                <form wire:submit="updateDeviceName" class="max-w-md space-y-2">
+                                    <label for="device-name-{{ $device->id }}" class="block text-xs font-semibold text-text">
+                                        Nombre del celular
+                                    </label>
+                                    <input
+                                        id="device-name-{{ $device->id }}"
+                                        type="text"
+                                        wire:model="editingDeviceName"
+                                        maxlength="120"
+                                        class="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm font-semibold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                        autofocus
+                                    />
+                                    @error('editingDeviceName')
+                                        <p class="text-xs font-medium text-danger">{{ $message }}</p>
+                                    @enderror
+                                    <div class="flex flex-wrap gap-2">
+                                        <x-button type="submit" size="sm">Guardar nombre</x-button>
+                                        <x-button type="button" variant="secondary" size="sm" wire:click="cancelDeviceNameEdit">
+                                            Cancelar
+                                        </x-button>
+                                    </div>
+                                </form>
+                            @else
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <p class="break-words text-sm font-semibold text-text">{{ $device->name }}</p>
+                                    @if ($device->deactivated_at)
+                                        <x-badge variant="neutral">Desactivado</x-badge>
+                                    @else
+                                        <x-badge variant="accent">Activo</x-badge>
+                                    @endif
+                                </div>
+                                <p class="mt-1 text-xs text-text/60">
+                                    Identificador:
+                                    <span class="font-mono font-semibold text-text/75">{{ strtoupper(substr($device->installation_id, 0, 8)) }}</span>
+                                    · Conectado:
+                                    {{ $device->activated_at->locale('es')->translatedFormat('d M Y, H:i') }}
+                                </p>
+                                <p class="mt-0.5 text-xs text-text/55">
+                                    Última conexión:
+                                    {{ $device->last_seen_at?->locale('es')->translatedFormat('d M Y, H:i') ?? 'Aún sin conexión' }}
+                                    @if ($device->app_version)
+                                        · App {{ $device->app_version }}
+                                    @endif
+                                </p>
+                            @endif
                         </div>
 
-                        @if (! $device->deactivated_at)
-                            <x-button
-                                variant="danger"
-                                size="sm"
-                                wire:click="deactivateDevice({{ $device->id }})"
-                                wire:confirm="¿Desactivar este celular? No podrá subir nuevos registros, pero conservará su cola local."
-                            >
-                                Desactivar
-                            </x-button>
-                        @else
-                            <p class="text-xs text-text/50">
-                                Desactivado {{ $device->deactivated_at->locale('es')->translatedFormat('d M Y, H:i') }}
-                            </p>
-                        @endif
+                        @unless ($editingDeviceId === $device->id)
+                            <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+                                <x-button variant="secondary" size="sm" wire:click="editDeviceName({{ $device->id }})">
+                                    Cambiar nombre
+                                </x-button>
+                                @if (! $device->deactivated_at)
+                                    <x-button
+                                        variant="danger"
+                                        size="sm"
+                                        wire:click="deactivateDevice({{ $device->id }})"
+                                        wire:confirm="¿Desactivar este celular? No podrá subir nuevos registros, pero conservará su cola local."
+                                    >
+                                        Desactivar
+                                    </x-button>
+                                @else
+                                    <p class="text-xs text-text/50">
+                                        Desactivado {{ $device->deactivated_at->locale('es')->translatedFormat('d M Y, H:i') }}
+                                    </p>
+                                @endif
+                            </div>
+                        @endunless
                     </li>
                 @endforeach
             </ul>

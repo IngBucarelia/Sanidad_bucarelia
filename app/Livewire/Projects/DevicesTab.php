@@ -32,6 +32,10 @@ class DevicesTab extends Component
 
     public int $feedbackKey = 0;
 
+    public ?int $editingDeviceId = null;
+
+    public string $editingDeviceName = '';
+
     public function mount(Project $project): void
     {
         $this->authorize('manageDevices', $project);
@@ -114,6 +118,46 @@ class DevicesTab extends Component
         }
 
         $this->showFeedback('success', 'Celular desactivado. Su cola local permanecerá guardada.');
+    }
+
+    public function editDeviceName(int $deviceId): void
+    {
+        $project = $this->loadProject();
+        $device = $project->devices()->findOrFail($deviceId);
+
+        $this->resetValidation('editingDeviceName');
+        $this->editingDeviceId = $device->id;
+        $this->editingDeviceName = $device->name;
+    }
+
+    public function updateDeviceName(): void
+    {
+        $project = $this->loadProject();
+        abort_if($this->editingDeviceId === null, 422, 'Selecciona un celular para cambiar su nombre.');
+
+        $this->editingDeviceName = trim($this->editingDeviceName);
+        $validated = $this->validate(
+            ['editingDeviceName' => ['required', 'string', 'min:2', 'max:120']],
+            [
+                'editingDeviceName.required' => 'Escribe un nombre para el celular.',
+                'editingDeviceName.min' => 'El nombre debe tener al menos 2 caracteres.',
+                'editingDeviceName.max' => 'El nombre no puede superar los 120 caracteres.',
+            ],
+            ['editingDeviceName' => 'nombre del celular']
+        );
+
+        $device = $project->devices()->findOrFail($this->editingDeviceId);
+        $device->update(['name' => $validated['editingDeviceName']]);
+
+        $this->cancelDeviceNameEdit();
+        $this->showFeedback('success', 'Nombre del celular actualizado correctamente.');
+    }
+
+    public function cancelDeviceNameEdit(): void
+    {
+        $this->editingDeviceId = null;
+        $this->editingDeviceName = '';
+        $this->resetValidation('editingDeviceName');
     }
 
     public function render(): View

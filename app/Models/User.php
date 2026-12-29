@@ -123,6 +123,20 @@ class User extends Authenticatable
         return in_array($permission, $this->resolvedPermissionNames, true);
     }
 
+    /**
+     * @param list<string> $permissions
+     */
+    public function hasAnyPermission(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function syncRoles(array $roleNames): void
     {
         $roleIds = Role::query()

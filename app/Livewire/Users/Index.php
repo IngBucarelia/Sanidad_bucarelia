@@ -149,6 +149,8 @@ class Index extends Component
     {
         $actor = auth()->user();
         $target = null;
+        $currentRole = null;
+        $currentActive = true;
 
         if ($this->editingUserId !== null) {
             $target = User::find($this->editingUserId);
@@ -163,6 +165,8 @@ class Index extends Component
             }
 
             $this->authorize('update', $target);
+            $currentRole = $target->roles()->value('name');
+            $currentActive = (bool) $target->is_active;
         } else {
             $this->authorize('create', User::class);
         }
@@ -171,12 +175,21 @@ class Index extends Component
         $this->resetValidation();
 
         $validated = $this->validate($this->rulesFor($target));
+        $roleName = $validated['role'] ?? null;
 
         if ($target !== null && $actor !== null && $target->is($actor) && ! $this->is_active) {
             $this->is_active = (bool) $target->is_active;
             $this->addError('is_active', 'No puedes desactivar tu propia cuenta.');
 
             return;
+        }
+
+        if ($target !== null && (bool) $this->is_active !== $currentActive) {
+            $this->authorize('toggleActive', $target);
+        }
+
+        if ($roleName !== $currentRole) {
+            $this->authorize('assignRole', User::class);
         }
 
         $data = [
@@ -205,7 +218,6 @@ class Index extends Component
                 $target->tokens()->delete();
             }
 
-            $roleName = $validated['role'] ?? null;
             $target->syncRoles(filled($roleName) ? [$roleName] : []);
 
             $this->password = '';
@@ -218,7 +230,6 @@ class Index extends Component
         $data['password'] = $validated['password'];
         $createdUser = User::create($data);
 
-        $roleName = $validated['role'] ?? null;
         $createdUser->syncRoles(filled($roleName) ? [$roleName] : []);
 
         $this->resetForm();
@@ -410,9 +421,13 @@ class Index extends Component
         }
 
         $users = $query
+            ->with('roles')
             ->orderBy($sort, $direction)
             ->orderBy('id', 'asc')
             ->paginate(self::PER_PAGE);
+        $editingTarget = $this->editingUserId !== null
+            ? User::find($this->editingUserId)
+            : null;
 
         return view('livewire.users.index', [
             'users' => $users,
@@ -424,6 +439,9 @@ class Index extends Component
             'hasSort' => $sort !== 'name' || $direction !== 'asc',
             'editingSelf' => $this->editingUserId !== null && $this->editingUserId === (int) auth()->id(),
             'roleOptions' => Role::query()->orderBy('label')->pluck('label', 'name')->all(),
+            'canAssignRoles' => auth()->user()?->can('assignRole', User::class) ?? false,
+            'canToggleEditedUser' => $editingTarget !== null
+                && (auth()->user()?->can('toggleActive', $editingTarget) ?? false),
         ]);
     }
 

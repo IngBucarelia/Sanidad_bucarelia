@@ -4,43 +4,39 @@ namespace Database\Seeders;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Support\PermissionCatalog;
 use Illuminate\Database\Seeder;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
     public function run(): void
     {
-        $permissions = [
-            'projects.view' => 'Ver proyectos',
-            'projects.create' => 'Crear proyectos',
-            'projects.update' => 'Editar proyectos',
-            'projects.archive' => 'Archivar y restaurar proyectos',
-            'projects.delete' => 'Eliminar proyectos',
-            'forms.manage' => 'Administrar formularios',
-            'catalogs.manage' => 'Administrar listas reutilizables',
-            'records.view' => 'Ver registros de proyectos',
-            'records.export' => 'Exportar registros de proyectos',
-        ];
-
         $permissionModels = [];
 
-        foreach ($permissions as $name => $label) {
+        foreach (PermissionCatalog::all() as $name => $label) {
             $permissionModels[$name] = Permission::updateOrCreate(
                 ['name' => $name],
                 ['label' => $label],
             );
         }
 
-        $coordinator = Role::updateOrCreate(
-            ['name' => 'coordinator'],
-            ['label' => 'Coordinador'],
-        );
+        $coordinator = Role::query()->firstOrNew(['name' => 'coordinator']);
+        $coordinator->label = 'Coordinador';
+        $coordinator->save();
+
+        if (! $coordinator->wasRecentlyCreated) {
+            return;
+        }
 
         $coordinator->permissions()->sync([
             $permissionModels['projects.view']->id,
             $permissionModels['projects.create']->id,
             $permissionModels['projects.update']->id,
             $permissionModels['projects.archive']->id,
+            $permissionModels['projects.team.manage']->id,
+            $permissionModels['projects.devices.manage']->id,
+            $permissionModels['projects.workers.manage']->id,
+            $permissionModels['forms.manage']->id,
             $permissionModels['records.view']->id,
             $permissionModels['records.export']->id,
         ]);

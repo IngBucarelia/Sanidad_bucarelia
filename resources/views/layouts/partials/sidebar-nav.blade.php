@@ -3,6 +3,7 @@
     $canViewProjects = auth()->user()?->can('viewAny', \App\Models\Project::class) ?? false;
     $canViewUsers = auth()->user()?->can('viewAny', \App\Models\User::class) ?? false;
     $canViewCatalogs = auth()->user()?->can('viewAny', \App\Models\Catalog::class) ?? false;
+    $canViewRoles = auth()->user()?->can('viewAny', \App\Models\Role::class) ?? false;
 
     $sections = array_filter([
         'Principal' => [
@@ -38,6 +39,12 @@
                 'route' => 'users.index',
                 'active' => request()->routeIs('users.*'),
                 'icon' => 'users',
+            ] : null,
+            $canViewRoles ? [
+                'label' => 'Roles y permisos',
+                'route' => 'roles.index',
+                'active' => request()->routeIs('roles.*'),
+                'icon' => 'roles',
             ] : null,
         ])),
     ]);
@@ -75,6 +82,10 @@
                                                 @break
                                             @case('users')
                                                 <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                                @break
+                                            @case('roles')
+                                                <path d="M12 2.25 4.5 5.625v5.505c0 4.955 3.015 8.55 7.5 10.62 4.485-2.07 7.5-5.665 7.5-10.62V5.625L12 2.25Z" />
+                                                <path d="m9 12 2.05 2.05L15.75 9.3" />
                                                 @break
                                         @endswitch
                                     </svg>
@@ -116,6 +127,10 @@
                                                 @break
                                             @case('users')
                                                 <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                                @break
+                                            @case('roles')
+                                                <path d="M12 2.25 4.5 5.625v5.505c0 4.955 3.015 8.55 7.5 10.62 4.485-2.07 7.5-5.665 7.5-10.62V5.625L12 2.25Z" />
+                                                <path d="m9 12 2.05 2.05L15.75 9.3" />
                                                 @break
                                         @endswitch
                                     </svg>

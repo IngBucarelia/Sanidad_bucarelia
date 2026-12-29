@@ -12,6 +12,7 @@ use App\Livewire\Projects\Form as ProjectForm;
 use App\Livewire\Projects\ImportCyberTracker;
 use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
+use App\Livewire\Roles\Index as RolesIndex;
 use App\Livewire\Users\Index as UsersIndex;
 use App\Http\Middleware\RedirectInsecurePwaRequests;
 use App\Http\Controllers\ProjectRecordExportController;
@@ -45,6 +46,9 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/users', UsersIndex::class)
         ->name('users.index')
         ->middleware('can:viewAny,App\Models\User');
+    Route::livewire('/roles', RolesIndex::class)
+        ->name('roles.index')
+        ->middleware('can:viewAny,App\Models\Role');
     Route::livewire('/projects', ProjectsIndex::class)
         ->name('projects.index')
         ->middleware('can:viewAny,App\Models\Project');
