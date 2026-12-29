@@ -22,7 +22,7 @@
             Editar proyecto
         </h2>
         <p class="mt-2 text-sm leading-relaxed text-text/65">
-            Actualiza la información básica del proyecto. El equipo y los formularios se gestionan desde el detalle.
+            Actualiza la información básica del proyecto. Los formularios, celulares, trabajadores y registros se gestionan desde el detalle.
         </p>
     </div>
 

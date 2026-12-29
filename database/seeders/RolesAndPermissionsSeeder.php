@@ -33,7 +33,6 @@ class RolesAndPermissionsSeeder extends Seeder
             $permissionModels['projects.create']->id,
             $permissionModels['projects.update']->id,
             $permissionModels['projects.archive']->id,
-            $permissionModels['projects.team.manage']->id,
             $permissionModels['projects.devices.manage']->id,
             $permissionModels['projects.workers.manage']->id,
             $permissionModels['forms.manage']->id,

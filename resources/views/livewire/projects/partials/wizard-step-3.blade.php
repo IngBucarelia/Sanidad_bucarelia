@@ -87,8 +87,8 @@
 
                     <dl class="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-background/60 p-3 text-xs">
                         <div>
-                            <dt class="font-medium uppercase tracking-wide text-text/50">Miembros</dt>
-                            <dd class="mt-1 font-semibold text-text">{{ $memberCount }}</dd>
+                            <dt class="font-medium uppercase tracking-wide text-text/50">Estado inicial</dt>
+                            <dd class="mt-1 font-semibold text-text">Activo</dd>
                         </div>
                         <div>
                             <dt class="font-medium uppercase tracking-wide text-text/50">Fechas</dt>

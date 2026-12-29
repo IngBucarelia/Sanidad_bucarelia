@@ -34,29 +34,40 @@ return new class extends Migration
             ->where('name', 'projects.update')
             ->value('id');
 
-        if ($updatePermissionId === null) {
-            return;
-        }
-
-        $roleIds = DB::table('permission_role')
-            ->where('permission_id', $updatePermissionId)
-            ->pluck('role_id');
-
         $newPermissionIds = DB::table('permissions')
             ->whereIn('name', [
-                'projects.team.manage',
                 'projects.devices.manage',
                 'projects.workers.manage',
             ])
             ->pluck('id');
 
-        foreach ($roleIds as $roleId) {
-            foreach ($newPermissionIds as $permissionId) {
-                DB::table('permission_role')->insertOrIgnore([
-                    'role_id' => $roleId,
-                    'permission_id' => $permissionId,
-                ]);
+        if ($updatePermissionId !== null) {
+            $roleIds = DB::table('permission_role')
+                ->where('permission_id', $updatePermissionId)
+                ->pluck('role_id');
+
+            foreach ($roleIds as $roleId) {
+                foreach ($newPermissionIds as $permissionId) {
+                    DB::table('permission_role')->insertOrIgnore([
+                        'role_id' => $roleId,
+                        'permission_id' => $permissionId,
+                    ]);
+                }
             }
+        }
+
+        $obsoleteTeamPermissionId = DB::table('permissions')
+            ->where('name', 'projects.team.manage')
+            ->value('id');
+
+        if ($obsoleteTeamPermissionId !== null) {
+            DB::table('permission_role')
+                ->where('permission_id', $obsoleteTeamPermissionId)
+                ->delete();
+
+            DB::table('permissions')
+                ->where('id', $obsoleteTeamPermissionId)
+                ->delete();
         }
     }
 

@@ -18,12 +18,6 @@ final class PermissionCatalog
                 'projects.delete' => 'Eliminar proyectos',
             ],
         ],
-        'project-team' => [
-            'label' => 'Equipo del proyecto',
-            'permissions' => [
-                'projects.team.manage' => 'Administrar integrantes del proyecto',
-            ],
-        ],
         'forms' => [
             'label' => 'Formularios',
             'permissions' => [

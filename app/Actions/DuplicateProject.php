@@ -23,16 +23,6 @@ class DuplicateProject
                 'created_by' => $user->id,
             ]);
 
-            $memberships = [];
-
-            foreach ($project->members()->get() as $member) {
-                $memberships[$member->id] = ['role' => $member->pivot->role];
-            }
-
-            $memberships[$user->id] = ['role' => Project::ROLE_COORDINATOR];
-
-            $copy->members()->sync($memberships);
-
             return $copy;
         });
     }

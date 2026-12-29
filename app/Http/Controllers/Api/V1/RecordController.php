@@ -125,9 +125,9 @@ class RecordController extends Controller
             );
         } else {
             abort_if($user === null, 401);
-            $project = $user->projects()
-                ->where('projects.uuid', $base['project_uuid'])
-                ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
+            $project = Project::visibleTo($user)
+                ->where('uuid', $base['project_uuid'])
+                ->where('status', '!=', Project::STATUS_ARCHIVED)
                 ->firstOrFail();
 
             Gate::forUser($user)->authorize('viewAssignedApi', $project);

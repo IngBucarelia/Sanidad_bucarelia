@@ -189,7 +189,7 @@ class Index extends Component
         $query = $status === 'trashed' ? Project::onlyTrashed() : Project::query();
 
         $query->visibleTo($user)
-            ->withCount('members');
+            ->withCount('workers');
 
         if (in_array($status, [Project::STATUS_DRAFT, Project::STATUS_ACTIVE, Project::STATUS_ARCHIVED], true)) {
             $query->where('status', $status);

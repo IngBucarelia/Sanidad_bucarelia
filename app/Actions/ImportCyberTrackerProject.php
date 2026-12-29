@@ -33,10 +33,6 @@ class ImportCyberTrackerProject
                 'created_by' => $author->id,
             ]);
 
-            $project->members()->attach($author->id, [
-                'role' => Project::ROLE_COORDINATOR,
-            ]);
-
             /** @var ProjectForm $form */
             $form = $project->form()->create([]);
             $required = $form->ensureRequiredScreens();

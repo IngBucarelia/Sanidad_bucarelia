@@ -68,13 +68,6 @@ class User extends Authenticatable
         return $this->belongsToMany(Role::class);
     }
 
-    public function projects(): BelongsToMany
-    {
-        return $this->belongsToMany(Project::class, 'project_user')
-            ->withPivot('role')
-            ->withTimestamps();
-    }
-
     public function createdProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'created_by');

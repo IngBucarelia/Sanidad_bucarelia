@@ -3,9 +3,8 @@
         1 => 'Empezar',
         2 => 'Qué registrar',
         3 => 'Identificar',
-        4 => 'Equipo',
     ];
-    $progress = (int) round(($step / 4) * 100);
+    $progress = (int) round(($step / 3) * 100);
 @endphp
 
 <div class="mx-auto max-w-4xl space-y-6">
@@ -21,7 +20,7 @@
             Volver a proyectos
         </a>
 
-        <p class="text-sm font-semibold text-text/60" aria-live="polite">Paso {{ $step }} de 4</p>
+        <p class="text-sm font-semibold text-text/60" aria-live="polite">Paso {{ $step }} de 3</p>
     </div>
 
     <div>
@@ -35,14 +34,14 @@
             role="progressbar"
             aria-label="Progreso de creación del proyecto"
             aria-valuemin="1"
-            aria-valuemax="4"
+            aria-valuemax="3"
             aria-valuenow="{{ $step }}"
-            aria-valuetext="Paso {{ $step }} de 4"
+            aria-valuetext="Paso {{ $step }} de 3"
         >
             <div class="h-full rounded-full bg-primary transition-all duration-300" style="width: {{ $progress }}%"></div>
         </div>
 
-        <ol class="mt-3 hidden grid-cols-4 gap-2 sm:grid" aria-label="Pasos del asistente">
+        <ol class="mt-3 hidden grid-cols-3 gap-2 sm:grid" aria-label="Pasos del asistente">
             @foreach ($stepLabels as $number => $label)
                 <li
                     class="flex items-center gap-2 text-xs font-medium {{ $number === $step ? 'text-primary' : ($number < $step ? 'text-text/70' : 'text-text/40') }}"
@@ -71,10 +70,8 @@
             @include('livewire.projects.partials.wizard-step-1')
         @elseif ($step === 2)
             @include('livewire.projects.partials.wizard-step-2')
-        @elseif ($step === 3)
-            @include('livewire.projects.partials.wizard-step-3')
         @else
-            @include('livewire.projects.partials.wizard-step-4')
+            @include('livewire.projects.partials.wizard-step-3')
         @endif
     </x-card>
 
@@ -111,7 +108,7 @@
                 <span wire:loading wire:target="saveDraft">Guardando...</span>
             </x-button>
 
-            @if ($step < 4)
+            @if ($step < 3)
                 <x-button
                     size="lg"
                     wire:click="nextStep"

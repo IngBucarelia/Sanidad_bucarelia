@@ -14,11 +14,7 @@ class ProjectPolicy
 
     public function view(User $user, Project $project): bool
     {
-        if (! $user->hasPermission('projects.view')) {
-            return false;
-        }
-
-        return $user->isAdmin() || $project->isVisibleTo($user);
+        return $project->isVisibleTo($user);
     }
 
     public function create(User $user): bool
@@ -28,12 +24,7 @@ class ProjectPolicy
 
     public function update(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.update');
-    }
-
-    public function manageTeam(User $user, Project $project): bool
-    {
-        return $this->canCoordinate($user, $project, 'projects.team.manage');
+        return $user->hasPermission('projects.update') && $this->view($user, $project);
     }
 
     public function manageForm(User $user, Project $project): bool
@@ -43,12 +34,12 @@ class ProjectPolicy
 
     public function manageDevices(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.devices.manage');
+        return $user->hasPermission('projects.devices.manage') && $this->view($user, $project);
     }
 
     public function manageWorkers(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.workers.manage');
+        return $user->hasPermission('projects.workers.manage') && $this->view($user, $project);
     }
 
     public function viewRecords(User $user, Project $project): bool
@@ -57,7 +48,7 @@ class ProjectPolicy
             return false;
         }
 
-        return $user->isAdmin() || $project->isVisibleTo($user);
+        return $project->isVisibleTo($user);
     }
 
     public function exportRecords(User $user, Project $project): bool
@@ -66,44 +57,31 @@ class ProjectPolicy
             return false;
         }
 
-        return $user->isAdmin() || $project->isVisibleTo($user);
+        return $project->isVisibleTo($user);
     }
 
     public function viewAssignedApi(User $user, Project $project): bool
     {
-        return $user->is_active && ! $project->isArchived() && $project->hasMember($user);
+        return $user->hasPermission('projects.view') && ! $project->isArchived();
     }
 
     public function viewAssignedApiList(User $user): bool
     {
-        return (bool) $user->is_active;
+        return $user->hasPermission('projects.view');
     }
 
     public function archive(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.archive');
+        return $user->hasPermission('projects.archive') && $this->view($user, $project);
     }
 
     public function delete(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.delete');
+        return $user->hasPermission('projects.delete') && $this->view($user, $project);
     }
 
     public function restore(User $user, Project $project): bool
     {
-        return $this->canCoordinate($user, $project, 'projects.delete');
-    }
-
-    private function canCoordinate(User $user, Project $project, string $permission): bool
-    {
-        if (! $user->hasPermission($permission)) {
-            return false;
-        }
-
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        return $project->isVisibleTo($user) && $project->isCoordinator($user);
+        return $user->hasPermission('projects.delete') && $this->view($user, $project);
     }
 }

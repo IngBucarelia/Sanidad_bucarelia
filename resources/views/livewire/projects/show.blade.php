@@ -140,7 +140,7 @@
             @can('archive', $project)
                 Este proyecto está archivado. Puedes restaurarlo para devolverlo al estado activo.
             @else
-                Este proyecto está archivado. Solo un coordinador puede restaurarlo.
+                Este proyecto está archivado. Solo un usuario con permiso puede restaurarlo.
             @endcan
         </x-alert>
     @endif
@@ -158,20 +158,6 @@
                     class="whitespace-nowrap border-b-2 px-4 py-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $tab === 'summary' ? 'border-primary text-primary' : 'border-transparent text-text/60 hover:text-text' }}"
                 >
                     Resumen
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    id="project-tab-team"
-                    aria-controls="project-panel-team"
-                    aria-selected="{{ $tab === 'team' ? 'true' : 'false' }}"
-                    wire:click="setTab('team')"
-                    class="whitespace-nowrap border-b-2 px-4 py-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $tab === 'team' ? 'border-primary text-primary' : 'border-transparent text-text/60 hover:text-text' }}"
-                >
-                    Equipo
-                    <span class="ml-1.5 rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold text-text/65">
-                        {{ $project->members_count }}
-                    </span>
                 </button>
                 <button
                     type="button"
@@ -263,9 +249,9 @@
                         </div>
 
                         <div class="rounded-2xl border border-border bg-background/40 p-4">
-                            <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Miembros</dt>
-                            <dd class="mt-2 text-sm font-semibold text-text">{{ $project->members_count }}</dd>
-                            <dd class="mt-0.5 text-xs text-text/55">Integrantes asignados al proyecto.</dd>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-text/50">Trabajadores</dt>
+                            <dd class="mt-2 text-sm font-semibold text-text">{{ $project->workers_count }}</dd>
+                            <dd class="mt-0.5 text-xs text-text/55">Personas registradas en el catálogo.</dd>
                         </div>
 
                         <div class="rounded-2xl border border-border bg-background/40 p-4">
@@ -294,141 +280,6 @@
                             <dd class="mt-2 break-all font-mono text-xs text-text/70">{{ $project->uuid }}</dd>
                         </div>
                     </dl>
-                </div>
-            @elseif ($tab === 'team')
-                <div
-                    id="project-panel-team"
-                    role="tabpanel"
-                    aria-labelledby="project-tab-team"
-                    class="space-y-6"
-                >
-                    <div>
-                        <h3 class="text-base font-semibold text-text">Equipo del proyecto</h3>
-                        <p class="mt-1 text-sm text-text/60">
-                            Los coordinadores pueden editar el proyecto y gestionar el equipo. Los recolectores solo consultan la información.
-                        </p>
-                    </div>
-
-                    @if ($members->isEmpty())
-                        <div class="rounded-2xl border border-dashed border-border bg-background/40 px-6 py-10 text-center">
-                            <h4 class="text-sm font-semibold text-text">Este proyecto aún no tiene integrantes</h4>
-                            <p class="mx-auto mt-1 max-w-md text-sm text-text/60">Agrega integrantes para asignar responsabilidades dentro del proyecto.</p>
-                        </div>
-                    @else
-                        <ul class="divide-y divide-border overflow-hidden rounded-2xl border border-border">
-                            @foreach ($members as $member)
-                                @php
-                                    $memberRole = (string) ($member->pivot->role ?? \App\Models\Project::ROLE_COLLECTOR);
-                                    $isLastCoordinator = $memberRole === \App\Models\Project::ROLE_COORDINATOR && $coordinatorCount <= 1;
-                                    $memberInitial = mb_strtoupper(mb_substr(trim($member->name), 0, 1));
-                                    $isSelf = (int) auth()->id() === (int) $member->id;
-                                @endphp
-
-                                <li
-                                    wire:key="project-member-{{ $member->id }}"
-                                    class="flex flex-col gap-3 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-                                >
-                                    <div class="flex min-w-0 items-center gap-3">
-                                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-background text-sm font-bold text-primary" aria-hidden="true">
-                                            {{ $memberInitial }}
-                                        </span>
-                                        <div class="min-w-0">
-                                            <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
-                                                <span class="truncate">{{ $member->name }}</span>
-                                                @if ($isSelf)
-                                                    <x-badge variant="neutral">Tú</x-badge>
-                                                @endif
-                                            </p>
-                                            <p class="mt-0.5 truncate text-xs text-text/55">{{ $member->email }}</p>
-                                        </div>
-                                    </div>
-
-                                    <div class="flex flex-wrap items-center gap-2 sm:justify-end">
-                                        @if ($canManageTeam)
-                                            <label for="member-role-{{ $member->id }}" class="sr-only">Rol de {{ $member->name }}</label>
-                                            <select
-                                                id="member-role-{{ $member->id }}"
-                                                wire:change="changeMemberRole({{ $member->id }}, $event.target.value)"
-                                                @disabled($isLastCoordinator)
-                                                title="{{ $isLastCoordinator ? 'Debe existir al menos un coordinador en el proyecto.' : 'Cambiar rol en el proyecto' }}"
-                                                class="block w-40 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-text shadow-soft-sm transition focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-background disabled:text-text/60"
-                                            >
-                                                @foreach (\App\Models\Project::ROLE_OPTIONS as $roleValue => $roleLabel)
-                                                    <option value="{{ $roleValue }}" @selected($memberRole === $roleValue)>{{ $roleLabel }}</option>
-                                                @endforeach
-                                            </select>
-
-                                            <button
-                                                type="button"
-                                                wire:click="removeMember({{ $member->id }})"
-                                                wire:confirm="¿Quitar a este integrante del equipo del proyecto?"
-                                                wire:loading.attr="disabled"
-                                                wire:target="removeMember"
-                                                @disabled($isLastCoordinator)
-                                                class="rounded-full px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:cursor-not-allowed disabled:opacity-40"
-                                            >
-                                                Quitar
-                                            </button>
-                                        @else
-                                            <x-badge :variant="$memberRole === \App\Models\Project::ROLE_COORDINATOR ? 'primary' : 'neutral'">
-                                                {{ \App\Models\Project::ROLE_OPTIONS[$memberRole] ?? $memberRole }}
-                                            </x-badge>
-                                        @endif
-                                    </div>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-
-                    @if ($canManageTeam)
-                        <div class="rounded-2xl border border-border bg-background/40 p-4 sm:p-5">
-                            <div>
-                                <h4 class="text-sm font-semibold text-text">Agregar integrante</h4>
-                                <p class="mt-1 text-xs leading-relaxed text-text/55">
-                                    Selecciona un usuario activo y la función que desempeñará dentro del proyecto.
-                                </p>
-                            </div>
-
-                            @if ($availableUsers->isEmpty())
-                                <p class="mt-4 text-sm text-text/60">
-                                    No hay usuarios activos disponibles para agregar al equipo.
-                                </p>
-                            @else
-                                <form wire:submit="addMember" class="mt-4 space-y-4" novalidate>
-                                    <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-start">
-                                        <x-select
-                                            name="newMemberId"
-                                            label="Usuario"
-                                            placeholder="Selecciona un usuario"
-                                            :options="$availableUserOptions"
-                                            :selected="$newMemberId"
-                                            wire:model="newMemberId"
-                                        />
-
-                                        <x-select
-                                            name="newMemberRole"
-                                            label="Rol en el proyecto"
-                                            :options="\App\Models\Project::ROLE_OPTIONS"
-                                            :selected="$newMemberRole"
-                                            wire:model="newMemberRole"
-                                        />
-
-                                        <div class="md:pt-6">
-                                            <x-button
-                                                type="submit"
-                                                class="w-full md:w-auto"
-                                                wire:loading.attr="disabled"
-                                                wire:target="addMember"
-                                            >
-                                                <span wire:loading.remove wire:target="addMember">Agregar</span>
-                                                <span wire:loading wire:target="addMember">Agregando...</span>
-                                            </x-button>
-                                        </div>
-                                    </div>
-                                </form>
-                            @endif
-                        </div>
-                    @endif
                 </div>
             @elseif ($tab === 'devices' && $canManageDevices)
                 <div

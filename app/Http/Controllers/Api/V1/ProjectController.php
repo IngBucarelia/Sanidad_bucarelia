@@ -34,17 +34,17 @@ class ProjectController extends Controller
 
         Gate::forUser($request->user())->authorize('viewAssignedApiList', Project::class);
 
-        $projects = $request->user()->projects()
-            ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
+        $projects = Project::visibleTo($request->user())
+            ->where('status', '!=', Project::STATUS_ARCHIVED)
             ->withMax('versions as published_version', 'number')
-            ->orderBy('projects.name')
+            ->orderBy('name')
             ->get();
 
         return response()->json(['data' => $projects->map(fn (Project $project): array => [
             'uuid' => $project->uuid,
             'name' => $project->name,
             'description' => $project->description,
-            'role' => $project->pivot->role,
+            'role' => 'user',
             'published_version' => $project->published_version !== null ? (int) $project->published_version : null,
         ])]);
     }
@@ -114,9 +114,9 @@ class ProjectController extends Controller
             return $project;
         }
 
-        $project = $request->user()->projects()
-            ->where('projects.uuid', $uuid)
-            ->where('projects.status', '!=', Project::STATUS_ARCHIVED)
+        $project = Project::visibleTo($request->user())
+            ->where('uuid', $uuid)
+            ->where('status', '!=', Project::STATUS_ARCHIVED)
             ->firstOrFail();
 
         Gate::forUser($request->user())->authorize('viewAssignedApi', $project);

@@ -25,20 +25,10 @@ return new class extends Migration
             $table->index(['created_by', 'status']);
         });
 
-        Schema::create('project_user', function (Blueprint $table) {
-            $table->foreignId('project_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('role', 20)->default('collector');
-            $table->timestamps();
-
-            $table->primary(['project_id', 'user_id']);
-            $table->index(['user_id', 'role']);
-        });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('project_user');
         Schema::dropIfExists('projects');
     }
 };

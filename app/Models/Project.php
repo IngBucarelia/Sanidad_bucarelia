@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -21,10 +20,6 @@ class Project extends Model
 
     public const STATUS_ARCHIVED = 'archived';
 
-    public const ROLE_COORDINATOR = 'coordinator';
-
-    public const ROLE_COLLECTOR = 'collector';
-
     /**
      * @var array<string, string>
      */
@@ -32,14 +27,6 @@ class Project extends Model
         self::STATUS_DRAFT => 'Borrador',
         self::STATUS_ACTIVE => 'Activo',
         self::STATUS_ARCHIVED => 'Archivado',
-    ];
-
-    /**
-     * @var array<string, string>
-     */
-    public const ROLE_OPTIONS = [
-        self::ROLE_COORDINATOR => 'Coordinador',
-        self::ROLE_COLLECTOR => 'Recolector',
     ];
 
     /**
@@ -122,13 +109,6 @@ class Project extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function members(): BelongsToMany
-    {
-        return $this->belongsToMany(User::class, 'project_user')
-            ->withPivot('role')
-            ->withTimestamps();
-    }
-
     public function form(): HasOne
     {
         return $this->hasOne(ProjectForm::class);
@@ -161,50 +141,16 @@ class Project extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
+        if ($user->hasPermission('projects.view')) {
             return $query;
         }
 
-        return $query->where(function (Builder $visibleQuery) use ($user): void {
-            $visibleQuery->where('projects.created_by', $user->id)
-                ->orWhereHas('members', function (Builder $membersQuery) use ($user): void {
-                    $membersQuery->whereKey($user->id);
-                });
-        });
+        return $query->whereRaw('1 = 0');
     }
 
     public function isVisibleTo(User $user): bool
     {
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        return (int) $this->created_by === (int) $user->id
-            || $this->hasMember($user);
-    }
-
-    public function hasMember(User $user): bool
-    {
-        if ($this->relationLoaded('members')) {
-            return $this->members->contains(fn (User $member): bool => (int) $member->id === (int) $user->id);
-        }
-
-        return $this->members()->whereKey($user->id)->exists();
-    }
-
-    public function isCoordinator(User $user): bool
-    {
-        if ($this->relationLoaded('members')) {
-            $member = $this->members->firstWhere('id', $user->id);
-
-            return $member !== null
-                && ($member->pivot->role ?? null) === self::ROLE_COORDINATOR;
-        }
-
-        return $this->members()
-            ->whereKey($user->id)
-            ->wherePivot('role', self::ROLE_COORDINATOR)
-            ->exists();
+        return $user->hasPermission('projects.view');
     }
 
     public function isArchived(): bool

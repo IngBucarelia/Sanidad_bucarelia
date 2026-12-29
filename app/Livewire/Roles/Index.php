@@ -89,7 +89,11 @@ class Index extends Component
         $this->editingRoleId = $role->id;
         $this->name = $role->name;
         $this->label = $role->label;
-        $this->permissionNames = $role->permissions->pluck('name')->all();
+        $this->permissionNames = $role->permissions
+            ->pluck('name')
+            ->filter(fn (string $name): bool => array_key_exists($name, PermissionCatalog::all()))
+            ->values()
+            ->all();
 
         $this->dispatch('open-role-form');
     }
@@ -149,7 +153,11 @@ class Index extends Component
                 Rule::unique('roles', 'label')->ignore($this->editingRoleId),
             ],
             'permissionNames' => ['array'],
-            'permissionNames.*' => ['string', Rule::exists('permissions', 'name')],
+            'permissionNames.*' => [
+                'string',
+                Rule::exists('permissions', 'name'),
+                Rule::in(array_keys(PermissionCatalog::all())),
+            ],
         ], [
             'name.regex' => 'El identificador solo puede contener letras minúsculas, números y guiones.',
         ]);

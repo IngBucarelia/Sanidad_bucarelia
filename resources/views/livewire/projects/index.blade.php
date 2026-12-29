@@ -17,7 +17,7 @@
             <p class="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Módulos</p>
             <h2 class="mt-1 text-2xl font-bold tracking-tight text-text sm:text-3xl">Proyectos</h2>
             <p class="mt-2 text-sm leading-relaxed text-text/65">
-                Organiza los proyectos de campo, su estado, su equipo y su información general.
+                Organiza los proyectos de campo, su estado, sus trabajadores y su información general.
             </p>
         </div>
 
@@ -132,7 +132,7 @@
             @else
                 <h3 class="mt-4 text-base font-semibold text-text">Aún no hay proyectos</h3>
                 <p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-text/60">
-                    Crea el primer proyecto para organizar el trabajo de campo y a su equipo.
+                    Crea el primer proyecto para organizar el trabajo de campo y sus trabajadores.
                 </p>
                 @can('create', \App\Models\Project::class)
                     <div class="mt-5 flex justify-center">
@@ -180,8 +180,8 @@
 
                         <dl class="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-background/60 p-3 text-xs">
                             <div>
-                                <dt class="font-medium uppercase tracking-wide text-text/50">Miembros</dt>
-                                <dd class="mt-1 font-semibold text-text">{{ $project->members_count }}</dd>
+                                <dt class="font-medium uppercase tracking-wide text-text/50">Trabajadores</dt>
+                                <dd class="mt-1 font-semibold text-text">{{ $project->workers_count }}</dd>
                             </div>
                             <div>
                                 <dt class="font-medium uppercase tracking-wide text-text/50">Fechas</dt>

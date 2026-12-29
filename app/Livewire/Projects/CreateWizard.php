@@ -39,10 +39,6 @@ class CreateWizard extends Component
 
     public string $color = self::DEFAULT_COLOR;
 
-    public string $memberSearch = '';
-
-    public array $selectedMemberIds = [];
-
     #[Locked]
     public ?int $createdProjectId = null;
 
@@ -115,7 +111,7 @@ class CreateWizard extends Component
 
     public function nextStep(): void
     {
-        if ($this->step >= 4) {
+        if ($this->step >= 3) {
             return;
         }
 
@@ -133,46 +129,6 @@ class CreateWizard extends Component
 
         $this->resetValidation();
         $this->step--;
-    }
-
-    public function updatedMemberSearch(): void
-    {
-        $this->resetValidation('memberSearch');
-    }
-
-    public function addMember(int $userId): void
-    {
-        $actorId = (int) auth()->id();
-        $member = User::query()
-            ->where('is_active', true)
-            ->where('id', '!=', $actorId)
-            ->find($userId);
-
-        if ($member === null) {
-            $this->addError('memberSearch', 'Esa persona ya no está disponible para agregar.');
-
-            return;
-        }
-
-        $selectedIds = $this->sanitizeSelectedIds();
-
-        if (in_array((int) $member->id, $selectedIds, true)) {
-            return;
-        }
-
-        $selectedIds[] = (int) $member->id;
-        $this->selectedMemberIds = $selectedIds;
-        $this->memberSearch = '';
-        $this->resetValidation();
-    }
-
-    public function removeMember(int $userId): void
-    {
-        $this->selectedMemberIds = array_values(array_filter(
-            $this->sanitizeSelectedIds(),
-            static fn (int $id): bool => $id !== $userId,
-        ));
-        $this->resetValidation();
     }
 
     public function createProject(): void
@@ -199,53 +155,11 @@ class CreateWizard extends Component
         }
 
         $templates = config('project_templates', []);
-        $selectedUsers = collect();
-        $availableUsers = collect();
-        $hasMemberSearch = trim($this->memberSearch) !== '';
-        $selectedIds = $this->sanitizeSelectedIds();
-        $actorId = (int) auth()->id();
-
-        if ($selectedIds !== []) {
-            $selectedUsers = User::query()
-                ->where('is_active', true)
-                ->where('id', '!=', $actorId)
-                ->whereIn('id', $selectedIds)
-                ->orderBy('name')
-                ->get(['id', 'name', 'email']);
-        }
-
-        if ($this->step === 4) {
-            $availableQuery = User::query()
-                ->where('is_active', true)
-                ->where('id', '!=', $actorId);
-
-            if ($selectedIds !== []) {
-                $availableQuery->whereNotIn('id', $selectedIds);
-            }
-
-            $search = trim($this->memberSearch);
-
-            if ($search !== '') {
-                $availableQuery->where(function ($query) use ($search): void {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                });
-            }
-
-            $availableUsers = $availableQuery
-                ->orderBy('name')
-                ->limit(8)
-                ->get(['id', 'name', 'email']);
-        }
 
         return view('livewire.projects.wizard', [
             'templates' => is_array($templates) ? $templates : [],
             'iconOptions' => Project::ICON_OPTIONS,
             'colorOptions' => Project::COLOR_OPTIONS,
-            'selectedUsers' => $selectedUsers,
-            'memberCount' => $selectedUsers->count() + 1,
-            'availableUsers' => $availableUsers,
-            'hasMemberSearch' => $hasMemberSearch,
             'previewColor' => array_key_exists($this->color, Project::COLOR_OPTIONS) ? $this->color : self::DEFAULT_COLOR,
             'previewIcon' => array_key_exists($this->icon, Project::ICON_OPTIONS) ? $this->icon : self::DEFAULT_ICON,
         ]);
@@ -299,10 +213,9 @@ class CreateWizard extends Component
         $validated = $validator->validated();
         $description = filled($validated['description'] ?? null) ? $validated['description'] : null;
         $projectUuid = $this->projectUuid;
-        $memberIds = $this->validSelectedMemberIds();
 
         try {
-            $project = DB::transaction(function () use ($status, $user, $validated, $description, $projectUuid, $memberIds): Project {
+            $project = DB::transaction(function () use ($status, $user, $validated, $description, $projectUuid): Project {
                 $existing = Project::query()->where('uuid', $projectUuid)->first();
 
                 if ($existing !== null) {
@@ -318,18 +231,6 @@ class CreateWizard extends Component
                     'status' => $status,
                     'created_by' => $user->id,
                 ]);
-
-                $memberships = [
-                    $user->id => ['role' => Project::ROLE_COORDINATOR],
-                ];
-
-                foreach ($memberIds as $memberId) {
-                    if ($memberId !== (int) $user->id) {
-                        $memberships[$memberId] = ['role' => Project::ROLE_COLLECTOR];
-                    }
-                }
-
-                $project->members()->sync($memberships);
 
                 return $project;
             });
@@ -396,41 +297,6 @@ class CreateWizard extends Component
         $keys = is_array($templates) ? array_keys($templates) : [];
 
         return array_merge([self::BLANK_TEMPLATE], $keys);
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function sanitizeSelectedIds(): array
-    {
-        $ids = array_map(static fn ($id): int => (int) $id, $this->selectedMemberIds);
-
-        return array_values(array_unique(array_filter(
-            $ids,
-            static fn (int $id): bool => $id > 0,
-        )));
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function validSelectedMemberIds(): array
-    {
-        $ids = $this->sanitizeSelectedIds();
-
-        if ($ids === []) {
-            return [];
-        }
-
-        $actorId = (int) auth()->id();
-
-        return User::query()
-            ->where('is_active', true)
-            ->whereIn('id', $ids)
-            ->where('id', '!=', $actorId)
-            ->pluck('id')
-            ->map(static fn ($id): int => (int) $id)
-            ->all();
     }
 
     private function resetProjectFields(): void
