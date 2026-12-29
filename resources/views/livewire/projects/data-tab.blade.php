@@ -198,12 +198,13 @@
                     <tbody class="divide-y divide-border bg-surface">
                         @foreach ($records as $record)
                             @php
-                                $gpsVariant = match ($record->gps_flag) {
+                                $hasGpsCoordinates = $record->gps_latitude !== null && $record->gps_longitude !== null;
+                                $gpsVariant = ! $hasGpsCoordinates ? 'neutral' : match ($record->gps_flag) {
                                     'ok' => 'accent',
                                     'low_accuracy' => 'warning',
                                     default => 'neutral',
                                 };
-                                $gpsText = match ($record->gps_flag) {
+                                $gpsText = ! $hasGpsCoordinates ? 'Sin GPS' : match ($record->gps_flag) {
                                     'ok' => $record->gps_accuracy !== null ? "±{$record->gps_accuracy} m" : 'OK',
                                     'low_accuracy' => $record->gps_accuracy !== null ? "Baja (±{$record->gps_accuracy} m)" : 'Baja',
                                     default => 'Sin GPS',
@@ -272,7 +273,7 @@
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-xs text-text/65">
                                 {{ $record->device?->name ?? 'Usuario histórico' }} · {{ $record->photos_count }} foto(s) ·
-                                {{ $record->gps_flag === 'ok' ? "GPS ±{$record->gps_accuracy} m" : ($record->gps_flag === 'low_accuracy' ? 'GPS precisión baja' : 'Sin GPS') }}
+                                {{ $record->gps_latitude === null || $record->gps_longitude === null ? 'Sin GPS' : ($record->gps_flag === 'ok' ? "GPS ±{$record->gps_accuracy} m" : ($record->gps_flag === 'low_accuracy' ? 'GPS precisión baja' : 'Sin GPS')) }}
                             </span>
                             <x-button variant="secondary" size="sm" wire:click="openRecordDetail({{ $record->id }})">
                                 Ver detalle

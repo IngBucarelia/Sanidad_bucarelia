@@ -300,6 +300,23 @@ function buildRecordPayload(status, gpsOverride = null) {
     const now = new Date().toISOString();
     const gpsSnapshot = gpsOverride || gps.value;
     const cleanedPhotos = {};
+    const rawLatitude = gpsSnapshot.latitude;
+    const rawLongitude = gpsSnapshot.longitude;
+    const latitude = Number(rawLatitude);
+    const longitude = Number(rawLongitude);
+    const hasCoordinates =
+        rawLatitude !== null
+        && rawLatitude !== undefined
+        && rawLatitude !== ''
+        && rawLongitude !== null
+        && rawLongitude !== undefined
+        && rawLongitude !== ''
+        && Number.isFinite(latitude)
+        && Number.isFinite(longitude)
+        && latitude >= -90
+        && latitude <= 90
+        && longitude >= -180
+        && longitude <= 180;
 
     for (const [screenId, items] of Object.entries(photosByScreen.value)) {
         if (Array.isArray(items) && items.length > 0) {
@@ -317,12 +334,12 @@ function buildRecordPayload(status, gpsOverride = null) {
     }
 
     const gpsPayload = {
-        latitude: gpsSnapshot.latitude ?? null,
-        longitude: gpsSnapshot.longitude ?? null,
-        accuracy: gpsSnapshot.accuracy ?? null,
-        flag: gpsSnapshot.latitude !== null ? gpsSnapshot.flag || 'ok' : 'missing',
+        latitude: hasCoordinates ? latitude : null,
+        longitude: hasCoordinates ? longitude : null,
+        accuracy: hasCoordinates ? gpsSnapshot.accuracy ?? null : null,
+        flag: hasCoordinates ? gpsSnapshot.flag || 'ok' : 'missing',
         status: gpsSnapshot.status || 'idle',
-        captured_at: gpsSnapshot.captured_at || null,
+        captured_at: hasCoordinates ? gpsSnapshot.captured_at || null : null,
         error_message: gpsSnapshot.error_message || '',
     };
 

@@ -56,6 +56,7 @@ class RecordController extends Controller
         $gps = isset($base['gps']) && $base['gps'] !== ''
             ? $this->decodeJsonArray($base['gps'], 'gps', 'La ubicación GPS no tiene un formato JSON válido.')
             : [];
+        $gps = $this->normalizeGps($gps);
         $photosMeta = isset($base['photos_meta']) && $base['photos_meta'] !== ''
             ? $this->decodeJsonArray($base['photos_meta'], 'photos_meta', 'Los metadatos de fotos no tienen un formato JSON válido.')
             : [];
@@ -77,6 +78,20 @@ class RecordController extends Controller
                 return response()->json([
                     'message' => 'No tienes permiso para modificar un registro de otro remitente.',
                 ], 403);
+            }
+
+            if (
+                ($existing->gps_latitude === null || $existing->gps_longitude === null)
+                && $gps['latitude'] !== null
+                && $gps['longitude'] !== null
+            ) {
+                $existing->forceFill([
+                    'gps_latitude' => $gps['latitude'],
+                    'gps_longitude' => $gps['longitude'],
+                    'gps_accuracy' => $gps['accuracy'],
+                    'gps_flag' => $gps['flag'],
+                    'gps_captured_at' => $gps['captured_at'],
+                ])->save();
             }
 
             $project = Project::query()->where('id', $existing->project_id)->first();
@@ -164,10 +179,6 @@ class RecordController extends Controller
             ];
         }
 
-        $gpsFlag = in_array($gps['flag'] ?? 'missing', ['ok', 'low_accuracy', 'missing'], true)
-            ? $gps['flag']
-            : 'missing';
-
         $worker = null;
         $needsReview = false;
         $workerDocument = trim((string) ($base['worker_document'] ?? ''));
@@ -202,7 +213,6 @@ class RecordController extends Controller
                 $needsReview,
                 $answers,
                 $gps,
-                $gpsFlag,
                 $base,
                 $syncedAt,
                 $validatedFiles,
@@ -220,11 +230,11 @@ class RecordController extends Controller
                     'app_version' => $base['app_version'] ?? null,
                     'needs_review' => $needsReview,
                     'answers' => $answers,
-                    'gps_latitude' => isset($gps['latitude']) && is_numeric($gps['latitude']) ? (float) $gps['latitude'] : null,
-                    'gps_longitude' => isset($gps['longitude']) && is_numeric($gps['longitude']) ? (float) $gps['longitude'] : null,
-                    'gps_accuracy' => isset($gps['accuracy']) && is_numeric($gps['accuracy']) ? (int) $gps['accuracy'] : null,
-                    'gps_flag' => $gpsFlag,
-                    'gps_captured_at' => ! empty($gps['captured_at']) ? $gps['captured_at'] : null,
+                    'gps_latitude' => $gps['latitude'],
+                    'gps_longitude' => $gps['longitude'],
+                    'gps_accuracy' => $gps['accuracy'],
+                    'gps_flag' => $gps['flag'],
+                    'gps_captured_at' => $gps['captured_at'],
                     'captured_at' => ! empty($base['captured_at']) ? $base['captured_at'] : $syncedAt,
                     'synced_at' => $syncedAt,
                 ]);
@@ -366,5 +376,61 @@ class RecordController extends Controller
         }
 
         return $decoded;
+    }
+
+    /**
+     * @param  array<mixed>  $raw
+     * @return array{latitude: ?float, longitude: ?float, accuracy: ?int, flag: string, captured_at: mixed}
+     */
+    private function normalizeGps(array $raw): array
+    {
+        $coordinates = is_array($raw['coords'] ?? null) ? $raw['coords'] : [];
+        $latitude = $this->normalizeCoordinate(
+            $raw['latitude'] ?? $raw['lat'] ?? $coordinates['latitude'] ?? $coordinates['lat'] ?? null,
+            -90,
+            90
+        );
+        $longitude = $this->normalizeCoordinate(
+            $raw['longitude'] ?? $raw['lng'] ?? $coordinates['longitude'] ?? $coordinates['lng'] ?? null,
+            -180,
+            180
+        );
+        $hasCoordinates = $latitude !== null && $longitude !== null;
+        $accuracy = is_numeric($raw['accuracy'] ?? null)
+            ? max(0, (int) $raw['accuracy'])
+            : null;
+        $flag = in_array($raw['flag'] ?? '', ['ok', 'low_accuracy'], true)
+            ? $raw['flag']
+            : 'missing';
+
+        if (! $hasCoordinates) {
+            $latitude = null;
+            $longitude = null;
+            $accuracy = null;
+            $flag = 'missing';
+        } elseif ($flag === 'missing') {
+            $flag = $accuracy !== null && $accuracy <= 50 ? 'ok' : 'low_accuracy';
+        }
+
+        return [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'accuracy' => $accuracy,
+            'flag' => $flag,
+            'captured_at' => $hasCoordinates && ! empty($raw['captured_at']) ? $raw['captured_at'] : null,
+        ];
+    }
+
+    private function normalizeCoordinate(mixed $value, float $minimum, float $maximum): ?float
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $coordinate = (float) $value;
+
+        return is_finite($coordinate) && $coordinate >= $minimum && $coordinate <= $maximum
+            ? $coordinate
+            : null;
     }
 }
