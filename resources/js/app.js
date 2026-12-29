@@ -554,6 +554,7 @@ const registerProjectRecordsMap = (Alpine) => {
     Alpine.data('projectRecordsMap', (initialPoints = []) => ({
         map: null,
         cluster: null,
+        directMarkers: [],
         pointCount: Array.isArray(initialPoints) ? initialPoints.length : 0,
 
         init() {
@@ -587,7 +588,9 @@ const registerProjectRecordsMap = (Alpine) => {
             }
 
             this.cluster.clearLayers();
-            const bounds = [];
+            this.directMarkers.forEach((marker) => marker.remove());
+            this.directMarkers = [];
+            const validPoints = [];
 
             safePoints.forEach((point) => {
                 const latitude = Number(point.lat);
@@ -604,6 +607,13 @@ const registerProjectRecordsMap = (Alpine) => {
                     return;
                 }
 
+                validPoints.push({ point, latitude, longitude });
+            });
+
+            const useDirectMarkers = validPoints.length <= 50;
+            const bounds = [];
+
+            validPoints.forEach(({ point, latitude, longitude }) => {
                 const markerColor = point.flag === 'ok' ? '#1F5C33' : '#F59E0B';
                 const marker = L.marker([latitude, longitude], {
                     icon: L.divIcon({
@@ -639,19 +649,29 @@ const registerProjectRecordsMap = (Alpine) => {
                     </div>
                 `);
 
-                this.cluster.addLayer(marker);
+                if (useDirectMarkers) {
+                    marker.addTo(this.map);
+                    this.directMarkers.push(marker);
+                } else {
+                    this.cluster.addLayer(marker);
+                }
                 bounds.push([latitude, longitude]);
             });
 
             this.pointCount = bounds.length;
 
-            if (bounds.length === 1) {
-                this.map.setView(bounds[0], 16, { animate: true });
-            } else if (bounds.length > 1) {
-                this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
-            }
+            const focusPoints = () => {
+                this.map?.invalidateSize();
 
-            setTimeout(() => this.map?.invalidateSize(), 150);
+                if (bounds.length === 1) {
+                    this.map?.setView(bounds[0], 17, { animate: false });
+                } else if (bounds.length > 1) {
+                    this.map?.fitBounds(bounds, { padding: [48, 48], maxZoom: 17, animate: false });
+                }
+            };
+
+            requestAnimationFrame(focusPoints);
+            setTimeout(focusPoints, 250);
         },
     }));
 };

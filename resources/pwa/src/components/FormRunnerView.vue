@@ -689,20 +689,16 @@ async function finalizeSave({ allowBadGps = false, button = null } = {}) {
             gpsDialogRef.value.close();
         }
 
-        if (actionButton?.target_screen_id) {
-            const target = runner.getScreen(Number(actionButton.target_screen_id));
+        const target = actionButton?.target_screen_id
+            ? runner.getScreen(Number(actionButton.target_screen_id))
+            : null;
+        const shouldReturnToProjects = !target || target.type === 'start';
+
+        if (!shouldReturnToProjects) {
             recordId.value = generateUuid();
             createdAt.value = new Date().toISOString();
             runner.answers = clonePlain(answers.value);
-            runner.goTo(Number(actionButton.target_screen_id));
-
-            if (target?.type === 'start') {
-                photosByScreen.value = {};
-                for (const url of photoObjectUrls.values()) {
-                    URL.revokeObjectURL(url);
-                }
-                photoObjectUrls.clear();
-            }
+            runner.goTo(Number(target.id));
 
             validationError.value = '';
             photoError.value = '';
@@ -720,7 +716,7 @@ async function finalizeSave({ allowBadGps = false, button = null } = {}) {
         emit('record-saved');
         pendingSaveButton.value = null;
 
-        if (!actionButton?.target_screen_id) {
+        if (shouldReturnToProjects) {
             emit('close');
         }
     } finally {
