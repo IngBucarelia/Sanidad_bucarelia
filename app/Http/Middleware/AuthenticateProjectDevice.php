@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Device;
 use App\Models\ProjectDevice;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,22 +25,61 @@ class AuthenticateProjectDevice
             return response()->json(['message' => 'El celular no está activado.'], 401);
         }
 
-        $device = ProjectDevice::query()
-            ->with('project')
+        $device = Device::query()
             ->where('token_hash', hash('sha256', $token))
             ->first();
 
-        if ($device === null || ! $device->isActive()) {
+        if ($device !== null) {
+            if (! $device->isActive()) {
+                return response()->json([
+                    'message' => 'Este celular fue desactivado. La cola local se conserva.',
+                ], 403);
+            }
+
+            $request->attributes->set('globalDevice', $device);
+
+            $projectUuid = (string) ($request->route('uuid') ?: $request->input('project_uuid', ''));
+            if ($projectUuid !== '') {
+                $assignment = $device->projectAssignments()
+                    ->active()
+                    ->whereHas('project', fn ($query) => $query
+                        ->where('uuid', $projectUuid)
+                        ->where('status', '!=', 'archived'))
+                    ->with('project')
+                    ->first();
+
+                if ($assignment === null) {
+                    return response()->json([
+                        'message' => 'Este proyecto no está asignado al celular.',
+                    ], 403);
+                }
+
+                $request->attributes->set('projectDevice', $assignment);
+            }
+
+            return $next($request);
+        }
+
+        $assignment = ProjectDevice::query()
+            ->with(['project', 'device'])
+            ->where('token_hash', hash('sha256', $token))
+            ->first();
+
+        if (
+            $assignment === null
+            || ! $assignment->isActive()
+            || ($assignment->device !== null && ! $assignment->device->isActive())
+        ) {
             return response()->json([
                 'message' => 'Este celular fue desactivado. La cola local se conserva y debes activarlo nuevamente.',
             ], 403);
         }
 
-        if ($device->project === null || $device->project->isArchived()) {
+        if ($assignment->project === null || $assignment->project->isArchived()) {
             return response()->json(['message' => 'El proyecto ya no está disponible para este celular.'], 403);
         }
 
-        $request->attributes->set('projectDevice', $device);
+        $request->attributes->set('projectDevice', $assignment);
 
         return $next($request);
     }

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ProjectWorker extends Model
 {
     protected $fillable = [
+        'worker_id',
         'project_id',
         'document_number',
         'name',
@@ -22,5 +23,10 @@ class ProjectWorker extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function worker(): BelongsTo
+    {
+        return $this->belongsTo(Worker::class);
     }
 }

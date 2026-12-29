@@ -2,13 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     countPendingRecords,
+    findWorker,
     findProjectWorker,
     getMeta,
     listConnections,
     listDraftRecords,
     listPendingRecords,
+    removeMeta,
     saveConnection,
     setMeta,
+    updateConnectionTokens,
 } from './db';
 import { pwaConfig } from './services/config';
 import { useInstallPrompt } from './services/install';
@@ -273,6 +276,7 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
 
 async function handleActivated(connection) {
     await saveConnection(connection);
+    await updateConnectionTokens(connection.token);
     if (initialActivationCode) {
         const url = new URL(window.location.href);
         url.searchParams.delete('activation');
@@ -280,14 +284,14 @@ async function handleActivated(connection) {
     }
     await refreshLocalState();
     showActivation.value = false;
-    selectedWorker.value = null;
     storageInfo.value = await requestPersistentStorage();
     await runFullUpdate({ manual: false, forceForms: false });
     showToast('Celular conectado al proyecto y proyecto guardado localmente.', 'success');
 }
 
-function handleWorkerConfirmed(worker) {
+async function handleWorkerConfirmed(worker) {
     selectedWorker.value = worker;
+    await setMeta('selected_worker', worker);
     showActivation.value = false;
 }
 
@@ -295,6 +299,7 @@ function requestWorkerChange() {
     activeForm.value = null;
     isFillingRecord.value = false;
     selectedWorker.value = null;
+    removeMeta('selected_worker');
     refreshLocalState();
 }
 
@@ -465,6 +470,10 @@ onMounted(async () => {
     // 2. Restore device connections and local data without touching pending records
     connections.value = await listConnections();
     await refreshLocalState();
+    const savedWorker = await getMeta('selected_worker', null);
+    if (savedWorker?.document_number) {
+        selectedWorker.value = await findWorker(String(savedWorker.document_number));
+    }
     showActivation.value = Boolean(initialActivationCode) || connections.value.length === 0;
 
     // 3. Request persistent storage so IndexedDB is protected
@@ -693,8 +702,10 @@ onBeforeUnmount(() => {
                 v-else-if="!selectedWorker"
                 :app-name="pwaConfig.appName"
                 :is-online="isOnline"
+                :can-connect-project="connections.length > 0"
                 @confirmed="handleWorkerConfirmed"
                 @sync="runFullUpdate({ manual: true, forceForms: true })"
+                @connect-project="showConnectProject"
             />
 
             <FormRunnerView

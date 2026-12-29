@@ -4,7 +4,9 @@ En el proyecto, abre **Formulario**, revisa el borrador y selecciona **Publicar*
 
 Solo pueden publicar quienes tienen permiso para administrar el formulario. Los proyectos archivados no pueden publicarse ni consultarse en la API. La API muestra únicamente proyectos en los que el usuario está asignado, aunque sea administrador. Un proyecto sin publicar aparece en la lista con `published_version: null`.
 
-El panel administrativo conserva sus usuarios, contraseñas y tokens Bearer de Sanctum. La PWA no usa ese login: se activa por proyecto con un QR o código temporal de un solo uso y recibe un token Bearer exclusivo para ese proyecto. Un celular conserva una conexión independiente por cada proyecto. Desactivar un dispositivo invalida su token sin borrar su cola local.
+El panel administrativo conserva sus usuarios, contraseñas y tokens Bearer de Sanctum. La PWA no usa ese login: una instalación se activa con un QR o código temporal de un solo uso y recibe un token Bearer global. El administrador asigna uno o varios proyectos al celular. Desactivar el celular o retirar uno de sus proyectos invalida ese acceso sin borrar su cola local.
+
+Los trabajadores también se administran globalmente por cédula. Cada trabajador puede asignarse a uno o varios proyectos. La PWA conserva en el celular la última cédula seleccionada para no pedirla al recargar o al conectar otro proyecto; también permite cambiarla para celulares compartidos.
 
 Los códigos de activación vencen, pueden revocarse desde **Celulares** y admiten hasta 10 intentos. La API limita todas las solicitudes a 120 por minuto por dirección IP y la activación a 10 por minuto, con un segundo límite de 3 por código/IP. Usa HTTPS fuera del entorno local y conserva `APP_DEBUG=false` en producción.
 
@@ -35,7 +37,7 @@ $activation = Invoke-RestMethod -Method Post -Uri "$base/device-activations" -Co
 $headers = @{ Authorization = "Bearer $($activation.token)"; Accept = 'application/json'; 'X-App-Version' = '1.0.0' }
 ```
 
-El token completo se muestra una sola vez y debe guardarse localmente con el UUID del proyecto.
+El token completo se muestra una sola vez y debe guardarse localmente. La PWA lo reutiliza para todos los proyectos activos asignados a esa instalación. Si una activación posterior renueva el token, la PWA actualiza todas sus conexiones locales.
 
 ### 2. Consultar el usuario actual
 
@@ -43,13 +45,13 @@ El token completo se muestra una sola vez y debe guardarse localmente con el UUI
 Invoke-RestMethod -Method Get -Uri "$base/device" -Headers $headers
 ```
 
-### 3. Consultar el proyecto conectado
+### 3. Consultar los proyectos asignados
 
 ```powershell
 Invoke-RestMethod -Method Get -Uri "$base/device/projects" -Headers $headers
 ```
 
-Cada proyecto incluye `uuid`, nombre, descripción, rol de asignación y número de la última versión publicada.
+Cada proyecto incluye `uuid`, nombre, descripción, rol de asignación y número de la última versión publicada. El administrador puede agregar o retirar proyectos desde el módulo **Celulares**.
 
 ### 4. Consultar la última versión publicada
 
@@ -74,13 +76,14 @@ Invoke-WebRequest -Method Get -Uri $imageUrl -Headers $headers -OutFile 'imagen-
 
 Las imágenes requieren autenticación; abrir la URL sin el encabezado Bearer no permite descargarlas. Las copias publicadas se guardan en el disco privado local y deben incluirse en los respaldos junto con la base de datos.
 
-### 6. Descargar trabajadores
+### 6. Descargar trabajadores de un proyecto
 
 ```powershell
-Invoke-RestMethod -Method Get -Uri "$base/device/workers" -Headers $headers
+$projectUuid = 'UUID-DEL-PROYECTO'
+Invoke-RestMethod -Method Get -Uri "$base/device/projects/$projectUuid/workers" -Headers $headers
 ```
 
-La respuesta solo incluye `document_number` y `name`. La cédula se valida completamente sin conexión en el celular.
+La respuesta solo incluye `document_number` y `name` para los trabajadores activos globalmente y asignados al proyecto. La cédula se valida completamente sin conexión en el celular.
 
 ### 7. Subir registros
 

@@ -229,6 +229,13 @@ export async function saveConnection(connection) {
     });
 }
 
+export async function updateConnectionTokens(token) {
+    await db.connections.toCollection().modify({
+        token,
+        updated_at: new Date().toISOString(),
+    });
+}
+
 export async function getConnection(projectUuid) {
     return db.connections.get(projectUuid);
 }

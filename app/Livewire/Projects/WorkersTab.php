@@ -3,11 +3,10 @@
 namespace App\Livewire\Projects;
 
 use App\Models\Project;
-use App\Models\ProjectWorker;
+use App\Models\Worker;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -59,15 +58,20 @@ class WorkersTab extends Component
             'documentNumber' => [
                 'required',
                 'regex:/^[0-9]{4,20}$/',
-                Rule::unique('project_workers', 'document_number')->where('project_id', $project->id),
             ],
             'workerName' => ['required', 'string', 'max:255'],
         ], [
             'documentNumber.regex' => 'La cédula debe contener entre 4 y 20 números.',
-            'documentNumber.unique' => 'Esta cédula ya está en el catálogo.',
         ]);
 
-        $project->workers()->create([
+        $worker = Worker::query()->updateOrCreate(
+            ['document_number' => $validated['documentNumber']],
+            ['name' => $validated['workerName'], 'is_active' => true]
+        );
+
+        $project->workerAssignments()->updateOrCreate([
+            'worker_id' => $worker->id,
+        ], [
             'document_number' => $validated['documentNumber'],
             'name' => $validated['workerName'],
             'is_active' => true,
@@ -83,11 +87,14 @@ class WorkersTab extends Component
     {
         $project = $this->loadProject();
         $worker = $project->workers()->findOrFail($workerId);
-        $worker->update(['is_active' => ! $worker->is_active]);
+        $assignment = $project->workerAssignments()->where('worker_id', $worker->id)->firstOrFail();
+        $assignment->update(['is_active' => ! $assignment->is_active]);
 
         $this->showFeedback(
             'success',
-            $worker->is_active ? 'Trabajador activado.' : 'Trabajador desactivado. Se conservarán los registros nuevos como «por revisar».'
+            $assignment->is_active
+                ? 'Trabajador activado en este proyecto.'
+                : 'Trabajador desactivado en este proyecto. Se conservarán los registros nuevos como «por revisar».'
         );
     }
 
@@ -153,12 +160,20 @@ class WorkersTab extends Component
         }
 
         DB::transaction(function () use ($project, $validRows): void {
-            $project->workers()->update(['is_active' => false]);
+            $project->workerAssignments()->update(['is_active' => false]);
 
             foreach ($validRows as $row) {
-                $project->workers()->updateOrCreate(
+                $worker = Worker::query()->updateOrCreate(
                     ['document_number' => $row['document_number']],
                     ['name' => $row['name'], 'is_active' => true]
+                );
+                $project->workerAssignments()->updateOrCreate(
+                    ['worker_id' => $worker->id],
+                    [
+                        'document_number' => $worker->document_number,
+                        'name' => $worker->name,
+                        'is_active' => true,
+                    ]
                 );
             }
         });
@@ -177,12 +192,19 @@ class WorkersTab extends Component
     public function render(): View
     {
         $project = $this->loadProject();
-        $workers = $project->workers()->orderByDesc('is_active')->orderBy('name')->get();
+        $workers = $project->workers()
+            ->withPivot(['id', 'is_active'])
+            ->get()
+            ->sortByDesc(fn (Worker $worker) => $worker->is_active && (bool) $worker->pivot->is_active)
+            ->sortBy(fn (Worker $worker) => $worker->name)
+            ->values();
 
         return view('livewire.projects.workers-tab', [
             'project' => $project,
             'workers' => $workers,
-            'activeCount' => $workers->where('is_active', true)->count(),
+            'activeCount' => $workers->filter(
+                fn (Worker $worker) => $worker->is_active && (bool) $worker->pivot->is_active
+            )->count(),
             'validImportCount' => collect($this->importRows)->where('valid', true)->count(),
             'invalidImportCount' => collect($this->importRows)->where('valid', false)->count(),
         ]);

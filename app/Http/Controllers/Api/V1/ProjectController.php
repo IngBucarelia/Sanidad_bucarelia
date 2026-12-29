@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Device;
 use App\Models\Project;
 use App\Models\ProjectDevice;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,32 @@ class ProjectController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $globalDevice = $this->globalDeviceFrom($request);
+        if ($globalDevice !== null) {
+            $this->touchGlobalDevice($globalDevice, $request);
+
+            $assignments = $globalDevice->projectAssignments()
+                ->active()
+                ->with(['project' => fn ($query) => $query
+                    ->where('status', '!=', Project::STATUS_ARCHIVED)
+                    ->withMax('versions as published_version', 'number')])
+                ->get()
+                ->filter(fn (ProjectDevice $assignment) => $assignment->project !== null);
+
+            return response()->json([
+                'data' => $assignments->map(fn (ProjectDevice $assignment): array => [
+                    'uuid' => $assignment->project->uuid,
+                    'name' => $assignment->project->name,
+                    'description' => $assignment->project->description,
+                    'role' => 'device',
+                    'published_version' => $assignment->project->published_version !== null
+                        ? (int) $assignment->project->published_version
+                        : null,
+                ])->values(),
+                'meta' => ['scope' => 'installation'],
+            ]);
+        }
+
         $device = $this->deviceFrom($request);
 
         if ($device !== null) {
@@ -126,6 +153,25 @@ class ProjectController extends Controller
 
     public function device(Request $request): JsonResponse
     {
+        $globalDevice = $this->globalDeviceFrom($request);
+        if ($globalDevice !== null) {
+            $this->touchGlobalDevice($globalDevice, $request);
+
+            $projects = $globalDevice->projectAssignments()
+                ->active()
+                ->whereHas('project', fn ($query) => $query->where('status', '!=', Project::STATUS_ARCHIVED))
+                ->with('project')
+                ->get()
+                ->filter(fn (ProjectDevice $assignment) => $assignment->project !== null);
+
+            return response()->json(['data' => [
+                'uuid' => $globalDevice->uuid,
+                'name' => $globalDevice->name,
+                'project_uuids' => $projects->map(fn (ProjectDevice $assignment) => $assignment->project->uuid)->values(),
+                'last_seen_at' => $globalDevice->last_seen_at?->toISOString(),
+            ]]);
+        }
+
         $device = $this->deviceFrom($request);
         abort_if($device === null, 401);
         $this->touchDevice($device, $request);
@@ -146,9 +192,10 @@ class ProjectController extends Controller
         $this->touchDevice($device, $request);
 
         return response()->json(['data' => $device->project->workers()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['document_number', 'name'])
+            ->where('workers.is_active', true)
+            ->wherePivot('is_active', true)
+            ->orderBy('workers.name')
+            ->get(['workers.document_number', 'workers.name'])
             ->map(fn ($worker): array => [
                 'document_number' => $worker->document_number,
                 'name' => $worker->name,
@@ -163,8 +210,29 @@ class ProjectController extends Controller
         return $device instanceof ProjectDevice ? $device : null;
     }
 
+    private function globalDeviceFrom(Request $request): ?Device
+    {
+        $device = $request->attributes->get('globalDevice');
+
+        return $device instanceof Device ? $device : null;
+    }
+
     private function touchDevice(ProjectDevice $device, Request $request): void
     {
+        $device->forceFill([
+            'last_seen_at' => now(),
+            'app_version' => trim((string) $request->header('X-App-Version', $device->app_version)) ?: $device->app_version,
+        ])->save();
+
+        $this->touchGlobalDevice($device->device, $request);
+    }
+
+    private function touchGlobalDevice(?Device $device, Request $request): void
+    {
+        if ($device === null) {
+            return;
+        }
+
         $device->forceFill([
             'last_seen_at' => now(),
             'app_version' => trim((string) $request->header('X-App-Version', $device->app_version)) ?: $device->app_version,

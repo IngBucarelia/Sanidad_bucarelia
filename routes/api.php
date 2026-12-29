@@ -17,6 +17,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/', [ProjectController::class, 'device']);
         Route::get('/workers', [ProjectController::class, 'workers']);
         Route::get('/projects', [ProjectController::class, 'index']);
+        Route::get('/projects/{uuid}/workers', [ProjectController::class, 'workers']);
         Route::get('/projects/{uuid}/published', [ProjectController::class, 'published']);
         Route::get('/projects/{uuid}/versions/{version}/images/{image}', [ProjectController::class, 'image'])
             ->whereNumber('version')->whereNumber('image')->name('api.device.projects.images');

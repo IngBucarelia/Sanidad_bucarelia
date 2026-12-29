@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -129,14 +130,31 @@ class Project extends Model
         return $this->hasMany(FieldReport::class)->orderBy('name');
     }
 
-    public function workers(): HasMany
+    public function workerAssignments(): HasMany
     {
         return $this->hasMany(ProjectWorker::class)->orderBy('name');
     }
 
-    public function devices(): HasMany
+    public function workers(): BelongsToMany
+    {
+        return $this->belongsToMany(Worker::class, 'project_workers')
+            ->withPivot(['id', 'is_active'])
+            ->withTimestamps()
+            ->orderBy('workers.name');
+    }
+
+    public function deviceAssignments(): HasMany
     {
         return $this->hasMany(ProjectDevice::class)->orderByDesc('last_seen_at')->orderBy('name');
+    }
+
+    public function devices(): BelongsToMany
+    {
+        return $this->belongsToMany(Device::class, 'project_devices')
+            ->withPivot(['id', 'uuid', 'activated_at', 'last_seen_at', 'deactivated_at'])
+            ->withTimestamps()
+            ->orderByDesc('project_devices.last_seen_at')
+            ->orderBy('devices.name');
     }
 
     public function deviceActivations(): HasMany

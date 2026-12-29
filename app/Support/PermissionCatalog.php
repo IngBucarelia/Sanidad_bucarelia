@@ -27,13 +27,15 @@ final class PermissionCatalog
         'devices' => [
             'label' => 'Celulares',
             'permissions' => [
-                'projects.devices.manage' => 'Administrar celulares conectados',
+                'devices.view' => 'Ver celulares',
+                'devices.manage' => 'Administrar celulares y asignar proyectos',
             ],
         ],
         'workers' => [
             'label' => 'Trabajadores',
             'permissions' => [
-                'projects.workers.manage' => 'Administrar catálogo de trabajadores',
+                'workers.view' => 'Ver trabajadores',
+                'workers.manage' => 'Administrar trabajadores y asignar proyectos',
             ],
         ],
         'records' => [

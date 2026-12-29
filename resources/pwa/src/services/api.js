@@ -128,7 +128,10 @@ export async function fetchCurrentDevice(token) {
 export async function fetchAssignedProjects(token) {
     const payload = await requestJson('/device/projects', { token });
 
-    return Array.isArray(payload?.data) ? payload.data : [];
+    return {
+        projects: Array.isArray(payload?.data) ? payload.data : [],
+        installationScoped: payload?.meta?.scope === 'installation',
+    };
 }
 
 export async function fetchPublishedProject(token, projectUuid) {
@@ -248,8 +251,11 @@ export async function uploadRecordWithPhotos(token, record) {
     };
 }
 
-export async function fetchWorkers(token) {
-    const payload = await requestJson('/device/workers', { token });
+export async function fetchWorkers(token, projectUuid) {
+    const path = projectUuid
+        ? `/device/projects/${encodeURIComponent(projectUuid)}/workers`
+        : '/device/workers';
+    const payload = await requestJson(path, { token });
 
     return Array.isArray(payload?.data) ? payload.data : [];
 }

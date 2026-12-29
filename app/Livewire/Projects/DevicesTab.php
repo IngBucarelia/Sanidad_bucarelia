@@ -4,7 +4,6 @@ namespace App\Livewire\Projects;
 
 use App\Models\DeviceActivation;
 use App\Models\Project;
-use App\Models\ProjectDevice;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -105,19 +104,19 @@ class DevicesTab extends Component
         $this->showFeedback('success', 'Código revocado correctamente.');
     }
 
-    public function deactivateDevice(int $deviceId): void
+    public function deactivateDevice(int $assignmentId): void
     {
         $project = $this->loadProject();
-        $device = $project->devices()->findOrFail($deviceId);
+        $assignment = $project->deviceAssignments()->findOrFail($assignmentId);
 
-        if ($device->deactivated_at === null) {
-            $device->update([
+        if ($assignment->deactivated_at === null) {
+            $assignment->update([
                 'deactivated_at' => now(),
                 'deactivated_by' => auth()->id(),
             ]);
         }
 
-        $this->showFeedback('success', 'Celular desactivado. Su cola local permanecerá guardada.');
+        $this->showFeedback('success', 'Proyecto desasignado del celular. Su cola local permanecerá guardada.');
     }
 
     public function editDeviceName(int $deviceId): void
@@ -148,6 +147,7 @@ class DevicesTab extends Component
 
         $device = $project->devices()->findOrFail($this->editingDeviceId);
         $device->update(['name' => $validated['editingDeviceName']]);
+        $device->projectAssignments()->update(['name' => $validated['editingDeviceName']]);
 
         $this->cancelDeviceNameEdit();
         $this->showFeedback('success', 'Nombre del celular actualizado correctamente.');
@@ -163,13 +163,18 @@ class DevicesTab extends Component
     public function render(): View
     {
         $project = $this->loadProject();
-        $devices = $project->devices()->with('deactivatedBy')->get();
+        $devices = $project->devices()
+            ->with('deactivatedBy')
+            ->withPivot(['id', 'activated_at', 'last_seen_at', 'deactivated_at'])
+            ->get();
 
         return view('livewire.projects.devices-tab', [
             'project' => $project,
             'devices' => $devices,
             'canConnect' => ! $project->isArchived() && $project->versions()->exists(),
-            'activeDeviceCount' => $devices->whereNull('deactivated_at')->count(),
+            'activeDeviceCount' => $devices->filter(
+                fn ($device) => $device->deactivated_at === null && $device->pivot->deactivated_at === null
+            )->count(),
         ]);
     }
 

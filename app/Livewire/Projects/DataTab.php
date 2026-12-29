@@ -175,9 +175,9 @@ class DataTab extends Component
         ])->all();
 
         $devices = $project->devices()
-            ->orderBy('name')
+            ->orderBy('devices.name')
             ->get()
-            ->mapWithKeys(fn ($device): array => [$device->id => $device->name])
+            ->mapWithKeys(fn ($device): array => [$device->pivot->id => $device->name])
             ->all();
 
         $choiceScreens = $service->getChoiceScreensForProject($project);

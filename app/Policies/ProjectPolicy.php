@@ -34,12 +34,12 @@ class ProjectPolicy
 
     public function manageDevices(User $user, Project $project): bool
     {
-        return $user->hasPermission('projects.devices.manage') && $this->view($user, $project);
+        return $user->hasPermission('devices.manage') && $this->view($user, $project);
     }
 
     public function manageWorkers(User $user, Project $project): bool
     {
-        return $user->hasPermission('projects.workers.manage') && $this->view($user, $project);
+        return $user->hasPermission('workers.manage') && $this->view($user, $project);
     }
 
     public function viewRecords(User $user, Project $project): bool

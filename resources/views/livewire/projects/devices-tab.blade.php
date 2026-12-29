@@ -14,8 +14,8 @@
         <div>
             <h3 class="text-lg font-semibold text-text">Conectar un celular</h3>
             <p class="mt-1 max-w-2xl text-sm leading-relaxed text-text/65">
-                Genera un QR o código de un solo uso. El acceso queda limitado a
-                <strong class="text-text">{{ $project->name }}</strong> durante 15 minutos.
+                Genera un QR o código de un solo uso, válido durante 15 minutos, para agregar
+                <strong class="text-text">{{ $project->name }}</strong> al celular.
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -84,8 +84,8 @@
                             @else
                                 <div class="flex flex-wrap items-center gap-2">
                                     <p class="break-words text-sm font-semibold text-text">{{ $device->name }}</p>
-                                    @if ($device->deactivated_at)
-                                        <x-badge variant="neutral">Desactivado</x-badge>
+                                    @if ($device->deactivated_at || $device->pivot->deactivated_at)
+                                        <x-badge variant="neutral">Sin acceso a este proyecto</x-badge>
                                     @else
                                         <x-badge variant="accent">Activo</x-badge>
                                     @endif
@@ -94,11 +94,11 @@
                                     Identificador:
                                     <span class="font-mono font-semibold text-text/75">{{ strtoupper(substr($device->installation_id, 0, 8)) }}</span>
                                     · Conectado:
-                                    {{ $device->activated_at->locale('es')->translatedFormat('d M Y, H:i') }}
+                                    {{ $device->pivot->activated_at->locale('es')->translatedFormat('d M Y, H:i') }}
                                 </p>
                                 <p class="mt-0.5 text-xs text-text/55">
                                     Última conexión:
-                                    {{ $device->last_seen_at?->locale('es')->translatedFormat('d M Y, H:i') ?? 'Aún sin conexión' }}
+                                    {{ $device->pivot->last_seen_at?->locale('es')->translatedFormat('d M Y, H:i') ?? 'Aún sin conexión' }}
                                     @if ($device->app_version)
                                         · App {{ $device->app_version }}
                                     @endif
@@ -111,18 +111,18 @@
                                 <x-button variant="secondary" size="sm" wire:click="editDeviceName({{ $device->id }})">
                                     Cambiar nombre
                                 </x-button>
-                                @if (! $device->deactivated_at)
+                                @if (! $device->deactivated_at && ! $device->pivot->deactivated_at)
                                     <x-button
                                         variant="danger"
                                         size="sm"
-                                        wire:click="deactivateDevice({{ $device->id }})"
-                                        wire:confirm="¿Desactivar este celular? No podrá subir nuevos registros, pero conservará su cola local."
+                                        wire:click="deactivateDevice({{ $device->pivot->id }})"
+                                        wire:confirm="¿Quitar este proyecto del celular? Podrá conservar otros proyectos y su cola local."
                                     >
-                                        Desactivar
+                                        Quitar proyecto
                                     </x-button>
                                 @else
                                     <p class="text-xs text-text/50">
-                                        Desactivado {{ $device->deactivated_at->locale('es')->translatedFormat('d M Y, H:i') }}
+                                        Sin acceso al proyecto
                                     </p>
                                 @endif
                             </div>

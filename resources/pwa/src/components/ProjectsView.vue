@@ -325,7 +325,13 @@ function onDiscardClose() {
                                         : 'bg-warning/20 text-text'
                                 "
                             >
-                                {{ project.offline_ready ? 'Sin conexión' : 'Sin publicar' }}
+                                {{
+                                    project.assigned === false
+                                        ? 'Acceso retirado'
+                                        : project.offline_ready
+                                          ? 'Sin conexión'
+                                          : 'Sin publicar'
+                                }}
                             </span>
                         </div>
 
@@ -373,7 +379,13 @@ function onDiscardClose() {
                             class="min-h-[52px] w-full rounded-2xl bg-primary px-4 py-3 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:bg-border disabled:text-text/50"
                             @click="emit('open-project', project)"
                         >
-                            {{ project.offline_ready ? 'Iniciar registro' : 'No disponible aún' }}
+                            {{
+                                project.assigned === false
+                                    ? 'Acceso retirado'
+                                    : project.offline_ready
+                                      ? 'Iniciar registro'
+                                      : 'No disponible aún'
+                            }}
                         </button>
                     </div>
                 </article>

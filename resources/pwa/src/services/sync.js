@@ -1,4 +1,4 @@
-import { db, buildImageKey, getProtectedVersionKeys, setMeta } from '../db';
+import { db, buildImageKey, getProtectedVersionKeys, saveConnection, setMeta } from '../db';
 import {
     fetchAssignedProjects,
     fetchPublishedProject,
@@ -50,9 +50,10 @@ export async function syncAllProjects(connections, { force = false, onProgress =
 
     report('Consultando proyectos conectados...', 0, 1);
 
-    const remoteProjects = [];
+    const remoteProjectsByUuid = new Map();
     const errors = [];
     const connectionList = Array.isArray(connections) ? connections : [];
+    let hasInstallationScope = false;
 
     for (const connection of connectionList) {
         if (!connection?.token || !connection?.project_uuid) {
@@ -60,10 +61,12 @@ export async function syncAllProjects(connections, { force = false, onProgress =
         }
 
         try {
-            const projects = await fetchAssignedProjects(connection.token);
+            const result = await fetchAssignedProjects(connection.token);
+            const projects = result.projects;
+            hasInstallationScope = hasInstallationScope || result.installationScoped;
 
             for (const project of projects) {
-                remoteProjects.push({
+                remoteProjectsByUuid.set(project.uuid, {
                     ...project,
                     _connection: connection,
                 });
@@ -77,6 +80,7 @@ export async function syncAllProjects(connections, { force = false, onProgress =
         }
     }
 
+    const remoteProjects = Array.from(remoteProjectsByUuid.values());
     const protectedVersionKeys = await getProtectedVersionKeys();
     const now = new Date().toISOString();
 
@@ -87,8 +91,10 @@ export async function syncAllProjects(connections, { force = false, onProgress =
     const existingProjects = await db.projects.toArray();
     const existingByUuid = new Map(existingProjects.map((project) => [project.uuid, project]));
     const remoteUuids = new Set(remoteProjects.map((project) => project.uuid));
-    for (const error of errors) {
-        remoteUuids.add(error.projectUuid);
+    if (!hasInstallationScope) {
+        for (const error of errors) {
+            remoteUuids.add(error.projectUuid);
+        }
     }
 
     const total = remoteProjects.length;
@@ -185,7 +191,7 @@ export async function syncAllProjects(connections, { force = false, onProgress =
         });
 
         try {
-            const workers = await fetchWorkers(token);
+            const workers = await fetchWorkers(token, remote.uuid);
             await db.transaction('rw', db.workers, async () => {
                 await db.workers.where('project_uuid').equals(remote.uuid).delete();
                 await db.workers.bulkPut(
@@ -204,6 +210,15 @@ export async function syncAllProjects(connections, { force = false, onProgress =
                 status: Number(error?.status || 0),
             });
         }
+
+        await saveConnection({
+            project_uuid: remote.uuid,
+            project_name: remote.name,
+            token,
+            device_uuid: remote._connection.device_uuid,
+            device_name: remote._connection.device_name,
+            activated_at: remote._connection.activated_at,
+        });
     }
 
     // Mark projects that are no longer assigned (without deleting if they have pending records)
@@ -219,6 +234,8 @@ export async function syncAllProjects(connections, { force = false, onProgress =
                 await db.projects.delete(oldProject.uuid);
                 await db.versions.where('project_uuid').equals(oldProject.uuid).delete();
                 await db.images.where('project_uuid').equals(oldProject.uuid).delete();
+                await db.workers.where('project_uuid').equals(oldProject.uuid).delete();
+                await db.connections.delete(oldProject.uuid);
             }
         }
     }
@@ -266,7 +283,10 @@ export async function loadLocalProjects() {
             ...project,
             cached_images: cachedImages,
             pending_records: pendingByProject.get(project.uuid) || 0,
-            offline_ready: project.synced_version !== null && project.synced_version !== undefined,
+            offline_ready:
+                project.assigned !== false
+                && project.synced_version !== null
+                && project.synced_version !== undefined,
         });
     }
 

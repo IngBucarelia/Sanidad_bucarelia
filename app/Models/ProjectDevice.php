@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 class ProjectDevice extends Model
 {
     protected $fillable = [
+        'device_id',
         'uuid',
         'project_id',
         'installation_id',
@@ -47,6 +48,11 @@ class ProjectDevice extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(Device::class);
     }
 
     public function deactivatedBy(): BelongsTo

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Device;
 use App\Models\DeviceActivation;
 use App\Models\ProjectDevice;
 use Illuminate\Http\JsonResponse;
@@ -56,13 +57,30 @@ class DeviceActivationController extends Controller
                 return;
             }
 
-            $device = ProjectDevice::query()->firstOrNew([
-                'project_id' => $project->id,
+            $globalDevice = Device::query()->firstOrNew([
                 'installation_id' => (string) $data['installation_id'],
             ]);
-            $device->fill([
+            $globalDevice->fill([
                 'name' => trim($data['device_name']),
                 'token_hash' => hash('sha256', $plainToken),
+                'app_version' => $data['app_version'] ?? null,
+                'activated_at' => $globalDevice->exists ? $globalDevice->activated_at : now(),
+                'last_seen_at' => now(),
+                'deactivated_at' => null,
+                'deactivated_by' => null,
+            ]);
+            $globalDevice->uuid = $globalDevice->exists ? $globalDevice->uuid : (string) Str::uuid();
+            $globalDevice->save();
+
+            $device = ProjectDevice::query()->firstOrNew([
+                'project_id' => $project->id,
+                'device_id' => $globalDevice->id,
+            ]);
+            $device->fill([
+                'device_id' => $globalDevice->id,
+                'installation_id' => (string) $data['installation_id'],
+                'name' => trim($data['device_name']),
+                'token_hash' => hash('sha256', $plainToken.'|'.$project->uuid),
                 'app_version' => $data['app_version'] ?? null,
                 'activated_at' => now(),
                 'last_seen_at' => now(),
@@ -78,10 +96,10 @@ class DeviceActivationController extends Controller
             ])->save();
 
             $devicePayload = [
-                'uuid' => $device->uuid,
-                'name' => $device->name,
-                'installation_id' => $device->installation_id,
-                'activated_at' => $device->activated_at->toISOString(),
+                'uuid' => $globalDevice->uuid,
+                'name' => $globalDevice->name,
+                'installation_id' => $globalDevice->installation_id,
+                'activated_at' => $globalDevice->activated_at->toISOString(),
             ];
             $projectPayload = [
                 'uuid' => $project->uuid,

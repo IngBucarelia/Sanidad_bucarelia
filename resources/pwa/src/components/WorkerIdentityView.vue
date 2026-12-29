@@ -12,9 +12,13 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    canConnectProject: {
+        type: Boolean,
+        default: false,
+    },
 });
 
-const emit = defineEmits(['confirmed', 'sync']);
+const emit = defineEmits(['confirmed', 'sync', 'connect-project']);
 
 const documentNumber = ref('');
 const matchingWorker = ref(null);
@@ -68,10 +72,19 @@ function changeDocument() {
             <div class="bg-sidebar px-6 py-7 text-white">
                 <AppBrandIcon :app-name="appName" dark />
                 <h1 class="mt-5 text-2xl font-bold tracking-tight">¿Quién va a trabajar?</h1>
-                <p class="mt-1.5 text-sm text-white/75">Escribe la cédula cada vez que abras la app.</p>
+                <p class="mt-1.5 text-sm text-white/75">Se recordará en este celular. Podrás cambiarla cuando sea necesario.</p>
             </div>
 
             <div class="p-6">
+                <button
+                    v-if="canConnectProject"
+                    type="button"
+                    class="mb-4 text-xs font-bold text-primary underline"
+                    @click="emit('connect-project')"
+                >
+                    Conectar otro proyecto sin seleccionar trabajador
+                </button>
+
                 <div v-if="!matchingWorker" class="space-y-4">
                     <div
                         v-if="message"

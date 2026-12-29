@@ -11,6 +11,7 @@ use App\Livewire\Auth\ResetPassword;
 use App\Livewire\Catalogs\Index as CatalogsIndex;
 use App\Livewire\Catalogs\Show as CatalogShow;
 use App\Livewire\Dashboard;
+use App\Livewire\Devices\Index as DevicesIndex;
 use App\Livewire\FieldRecords\Index as FieldRecordsIndex;
 use App\Livewire\Projects\CreateWizard;
 use App\Livewire\Projects\Form as ProjectForm;
@@ -19,6 +20,7 @@ use App\Livewire\Projects\Index as ProjectsIndex;
 use App\Livewire\Projects\Show as ProjectShow;
 use App\Livewire\Roles\Index as RolesIndex;
 use App\Livewire\Users\Index as UsersIndex;
+use App\Livewire\Workers\Index as WorkersIndex;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -56,6 +58,12 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/roles', RolesIndex::class)
         ->name('roles.index')
         ->middleware('can:viewAny,App\Models\Role');
+    Route::livewire('/workers', WorkersIndex::class)
+        ->name('workers.index')
+        ->middleware('can:viewAny,App\Models\Worker');
+    Route::livewire('/devices', DevicesIndex::class)
+        ->name('devices.index')
+        ->middleware('can:viewAny,App\Models\Device');
     Route::livewire('/projects', ProjectsIndex::class)
         ->name('projects.index')
         ->middleware('can:viewAny,App\Models\Project');

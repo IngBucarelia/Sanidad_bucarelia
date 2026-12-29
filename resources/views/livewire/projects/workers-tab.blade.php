@@ -13,7 +13,7 @@
     <div class="grid gap-5 xl:grid-cols-2">
         <section class="rounded-3xl border border-border bg-surface p-5 sm:p-6">
             <h3 class="text-base font-semibold text-text">Agregar trabajador</h3>
-            <p class="mt-1 text-xs leading-relaxed text-text/55">La cédula es única dentro de este proyecto.</p>
+            <p class="mt-1 text-xs leading-relaxed text-text/55">La cédula es única y se conserva en el catálogo global; aquí queda asignada al proyecto.</p>
 
             <form wire:submit="addWorker" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
                 <x-input
@@ -45,8 +45,8 @@
         <section class="rounded-3xl border border-primary/20 bg-primary/5 p-5 sm:p-6">
             <h3 class="text-base font-semibold text-text">Importar catálogo CSV</h3>
             <p class="mt-1 text-xs leading-relaxed text-text/60">
-                Usa dos columnas: <strong>cédula, nombre</strong>. El archivo confirmado será el catálogo vigente;
-                quienes no aparezcan quedarán inactivos.
+                Usa dos columnas: <strong>cédula, nombre</strong>. Los trabajadores se agregarán al catálogo global
+                y el archivo confirmado reemplazará las asignaciones activas de este proyecto.
             </p>
             <label for="workers-csv" class="mt-4 block text-sm font-medium text-text">Archivo CSV</label>
             <input
@@ -118,19 +118,19 @@
                         <div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <p class="font-semibold text-text">{{ $worker->name }}</p>
-                                <x-badge :variant="$worker->is_active ? 'accent' : 'neutral'">
-                                    {{ $worker->is_active ? 'Activo' : 'Inactivo' }}
+                                <x-badge :variant="$worker->pivot->is_active && $worker->is_active ? 'accent' : 'neutral'">
+                                    {{ $worker->pivot->is_active && $worker->is_active ? 'Activo' : 'Inactivo' }}
                                 </x-badge>
                             </div>
                             <p class="mt-0.5 font-mono text-xs text-text/55">{{ $worker->document_number }}</p>
                         </div>
                         <x-button
-                            :variant="$worker->is_active ? 'secondary' : 'primary'"
+                            :variant="$worker->pivot->is_active ? 'secondary' : 'primary'"
                             size="sm"
                             wire:click="toggleWorker({{ $worker->id }})"
-                            wire:confirm="{{ $worker->is_active ? '¿Desactivar esta cédula en el proyecto?' : '¿Activar nuevamente esta cédula?' }}"
+                            wire:confirm="{{ $worker->pivot->is_active ? '¿Desactivar esta cédula en el proyecto?' : '¿Activar nuevamente esta cédula?' }}"
                         >
-                            {{ $worker->is_active ? 'Desactivar' : 'Activar' }}
+                            {{ $worker->pivot->is_active ? 'Desactivar' : 'Activar' }}
                         </x-button>
                     </li>
                 @endforeach

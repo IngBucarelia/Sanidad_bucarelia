@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectDevice;
-use App\Models\ProjectWorker;
 use App\Models\Record;
 use App\Models\RecordPhoto;
 use App\Services\RecordUploadValidator;
@@ -185,10 +184,10 @@ class RecordController extends Controller
         $workerName = trim((string) ($base['worker_name'] ?? ''));
 
         if ($device !== null) {
-            $worker = ProjectWorker::query()
-                ->where('project_id', $project->id)
-                ->where('document_number', $workerDocument)
-                ->where('is_active', true)
+            $worker = $project->workers()
+                ->where('workers.document_number', $workerDocument)
+                ->where('workers.is_active', true)
+                ->wherePivot('is_active', true)
                 ->first();
 
             if ($worker === null) {

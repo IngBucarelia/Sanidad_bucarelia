@@ -5,6 +5,8 @@
     $canViewCatalogs = auth()->user()?->can('viewAny', \App\Models\Catalog::class) ?? false;
     $canViewRoles = auth()->user()?->can('viewAny', \App\Models\Role::class) ?? false;
     $canViewFieldReports = auth()->user()?->can('viewAny', \App\Models\FieldReport::class) ?? false;
+    $canViewWorkers = auth()->user()?->can('viewAny', \App\Models\Worker::class) ?? false;
+    $canViewDevices = auth()->user()?->can('viewAny', \App\Models\Device::class) ?? false;
 
     $sections = array_filter([
         'Principal' => [
@@ -27,6 +29,18 @@
                 'route' => 'field-records.index',
                 'active' => request()->routeIs('field-records.*', 'field-reports.*'),
                 'icon' => 'clipboard',
+            ] : null,
+            $canViewWorkers ? [
+                'label' => 'Trabajadores',
+                'route' => 'workers.index',
+                'active' => request()->routeIs('workers.*'),
+                'icon' => 'workers',
+            ] : null,
+            $canViewDevices ? [
+                'label' => 'Celulares',
+                'route' => 'devices.index',
+                'active' => request()->routeIs('devices.*'),
+                'icon' => 'devices',
             ] : null,
         ])),
         'Administración' => array_values(array_filter([
@@ -83,7 +97,12 @@
                                                 <path d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
                                                 @break
                                             @case('users')
+                                            @case('workers')
                                                 <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                                @break
+                                            @case('devices')
+                                                <rect x="7.5" y="2.25" width="9" height="19.5" rx="2.25" />
+                                                <path d="M10.5 5.25h3M10.5 18.75h3" />
                                                 @break
                                             @case('roles')
                                                 <path d="M12 2.25 4.5 5.625v5.505c0 4.955 3.015 8.55 7.5 10.62 4.485-2.07 7.5-5.665 7.5-10.62V5.625L12 2.25Z" />
@@ -126,6 +145,13 @@
                                                 @break
                                             @case('clipboard')
                                                 <path d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
+                                                @break
+                                            @case('workers')
+                                                <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                                @break
+                                            @case('devices')
+                                                <rect x="7.5" y="2.25" width="9" height="19.5" rx="2.25" />
+                                                <path d="M10.5 5.25h3M10.5 18.75h3" />
                                                 @break
                                             @case('catalog')
                                                 <path d="M4.5 5.25A1.5 1.5 0 0 1 6 3.75h11.25A1.5 1.5 0 0 1 18.75 5.25v13.5H6a1.5 1.5 0 0 1-1.5-1.5V5.25Zm3 .75h8.25M7.5 9h8.25M7.5 12h8.25M7.5 15h5.25" />
