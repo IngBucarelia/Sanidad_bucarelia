@@ -7,8 +7,9 @@ const APP_PATH = '__PWA_APP_PATH__';
 const SHELL_CACHE_NAME = 'bucarelia-pwa-shell-v2';
 const SHELL_CACHE_PREFIX = 'bucarelia-pwa-shell-';
 
-// Do NOT call self.skipWaiting() automatically during install!
-// The app explicitly sends { type: 'SKIP_WAITING' } only when the user is NOT filling a record.
+// The app requests activation only after confirming that no form is open.
+// IndexedDB is intentionally never accessed or cleared here: this cache-only
+// service worker cannot delete queued/draft records stored by Dexie.
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
         event.waitUntil(self.skipWaiting());

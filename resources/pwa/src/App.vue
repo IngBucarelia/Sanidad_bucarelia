@@ -28,7 +28,6 @@ import {
     registerPwaServiceWorker,
     setRecordLockChecker,
     updateAvailable,
-    updateDeferredByForm,
 } from './services/updater';
 import AppBrandIcon from './components/AppBrandIcon.vue';
 import ActivationView from './components/ActivationView.vue';
@@ -71,7 +70,6 @@ const storageInfo = ref({
 });
 
 const syncing = ref(false);
-const applyingUpdate = ref(false);
 const syncMessage = ref('');
 const statusToast = ref('');
 const statusTone = ref('info'); // 'info' | 'success' | 'warning' | 'danger'
@@ -163,6 +161,10 @@ async function handleProcessQueue() {
     } finally {
         processingQueue.value = false;
         queueProgress.value = { current: 0, total: 0, uploaded: 0, failed: 0, projectName: '' };
+
+        if (updateAvailable.value) {
+            applyPendingUpdate();
+        }
     }
 }
 
@@ -195,6 +197,10 @@ async function handleRetrySingleRecord(record) {
         }
     } finally {
         processingQueue.value = false;
+
+        if (updateAvailable.value) {
+            applyPendingUpdate();
+        }
     }
 }
 
@@ -215,6 +221,18 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
 
     try {
         const swResult = await checkForCodeUpdate();
+
+        if (swResult.foundUpdate) {
+            if (!isFillingRecord.value && !processingQueue.value) {
+                const updateResult = await applyPendingUpdate();
+                if (updateResult.applied) {
+                    return;
+                }
+
+                showToast('Se encontró una nueva versión. Se aplicará cuando vuelvas a abrir la app.', 'warning');
+            }
+        }
+
         let formsUpdated = 0;
         let formsSyncFailed = false;
 
@@ -239,23 +257,7 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
             lastUpdatedAt.value = now;
         }
 
-        if (swResult.foundUpdate) {
-            if (isFillingRecord.value) {
-                updateDeferredByForm.value = true;
-                showToast(
-                    'Nueva versión de la app lista. Se aplicará al terminar el registro actual.',
-                    'warning'
-                );
-            } else if (manual) {
-                showToast('Nueva versión encontrada. Aplicando actualización...', 'success');
-                const updateResult = await applyPendingUpdate();
-                if (!updateResult.applied) {
-                    showToast('No se pudo activar la actualización todavía. Usa «Aplicar ahora» de nuevo.', 'warning');
-                }
-            } else {
-                showToast('Hay una nueva versión de la app disponible.', 'info');
-            }
-        } else if (manual && !formsSyncFailed) {
+        if (!swResult.foundUpdate && manual && !formsSyncFailed) {
             const msg =
                 formsUpdated > 0
                     ? `Actualizado: ${formsUpdated} formulario(s) descargado(s).`
@@ -373,23 +375,21 @@ async function handleResumeDraft(draft) {
     };
 }
 
-function handleCloseForm() {
+async function handleCloseForm() {
     activeForm.value = null;
     isFillingRecord.value = false;
-    refreshLocalState();
+    await refreshLocalState();
 
-    // If a code update was waiting while the collector filled the record, notify cleanly.
     if (updateAvailable.value) {
-        updateDeferredByForm.value = false;
-        showToast('Ya puedes aplicar la actualización pendiente de la app.', 'info');
+        await applyPendingUpdate();
     }
 }
 
-function handleFillingChange(value) {
+async function handleFillingChange(value) {
     isFillingRecord.value = Boolean(value);
 
-    if (!isFillingRecord.value && updateAvailable.value) {
-        updateDeferredByForm.value = false;
+    if (!isFillingRecord.value && updateAvailable.value && !activeForm.value) {
+        await applyPendingUpdate();
     }
 }
 
@@ -415,41 +415,14 @@ async function handleInstallClick() {
     }
 }
 
-async function handleApplyUpdateClick() {
-    if (isFillingRecord.value) {
-        showToast('Termina o cierra el registro actual antes de recargar la app.', 'warning');
-        return;
-    }
-
-    if (applyingUpdate.value) {
-        return;
-    }
-
-    applyingUpdate.value = true;
-    showToast('Aplicando la nueva versión...', 'info');
-
-    try {
-        const result = await applyPendingUpdate();
-
-        if (!result.applied) {
-            showToast(
-                result.reason === 'not-ready'
-                    ? 'La actualización aún no está lista. Pulsa «Actualizar app» e inténtalo de nuevo.'
-                    : 'El navegador no activó la actualización. Cierra y vuelve a abrir la aplicación.',
-                'warning'
-            );
-        }
-    } finally {
-        applyingUpdate.value = false;
-    }
-}
-
 function onOnline() {
     isOnline.value = true;
-    refreshLocalState().then(() => {
+    refreshLocalState().then(async () => {
         if (pendingTotal.value > 0 && connections.value.length > 0) {
             reconnectedNoticeCount.value = pendingTotal.value;
         }
+
+        await runFullUpdate({ manual: false, forceForms: false });
     });
 }
 
@@ -462,7 +435,7 @@ onMounted(async () => {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
 
-    setRecordLockChecker(() => isFillingRecord.value);
+    setRecordLockChecker(() => isFillingRecord.value || processingQueue.value);
 
     // 1. Register Service Worker with /app/ scope
     await registerPwaServiceWorker();
@@ -562,30 +535,6 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </header>
-
-        <!-- Update available bar -->
-        <div
-            v-if="updateAvailable"
-            role="status"
-            class="border-b border-primary/20 bg-primary/10 px-4 py-2.5 text-center text-xs font-medium text-text sm:text-sm"
-        >
-            <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-3">
-                <span v-if="isFillingRecord">
-                    Nueva versión lista. Se aplicará cuando termines el registro actual.
-                </span>
-                <template v-else>
-                    <span>Hay una nueva versión de la app disponible.</span>
-                    <button
-                        type="button"
-                        :disabled="applyingUpdate"
-                        class="rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-primary-light"
-                        @click="handleApplyUpdateClick"
-                    >
-                        {{ applyingUpdate ? 'Aplicando...' : 'Aplicar ahora' }}
-                    </button>
-                </template>
-            </div>
-        </div>
 
         <!-- Top navigation tabs when a worker is active -->
         <nav
@@ -717,7 +666,6 @@ onBeforeUnmount(() => {
                 :worker-available="activeForm.workerAvailable"
                 :image-blobs="activeForm.imageBlobs"
                 :initial-draft="activeForm.initialDraft"
-                :update-deferred="updateDeferredByForm"
                 @close="handleCloseForm"
                 @record-saved="refreshLocalState"
                 @filling-change="handleFillingChange"

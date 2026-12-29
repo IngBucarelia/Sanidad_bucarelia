@@ -2,13 +2,13 @@ import { ref } from 'vue';
 import { pwaConfig } from './config';
 
 export const updateAvailable = ref(false);
-export const updateDeferredByForm = ref(false);
 export const checkingSwUpdate = ref(false);
 
 let registration = null;
 let waitingWorker = null;
 let reloadRequestedByApp = false;
 let resolveActivationWait = null;
+let activationInFlight = null;
 let isFillingRecordGetter = () => false;
 
 /**
@@ -29,8 +29,10 @@ function markWaitingWorker(worker) {
     waitingWorker = worker;
     updateAvailable.value = true;
 
-    if (isFillingRecordGetter()) {
-        updateDeferredByForm.value = true;
+    if (!isFillingRecordGetter()) {
+        window.setTimeout(() => {
+            applyPendingUpdate();
+        }, 0);
     }
 }
 
@@ -43,13 +45,11 @@ function completeActivationWait(result) {
 
 function reloadWithUpdatedApp() {
     if (!reloadRequestedByApp || isFillingRecordGetter()) {
-        updateDeferredByForm.value = reloadRequestedByApp;
         return;
     }
 
     reloadRequestedByApp = false;
     updateAvailable.value = false;
-    updateDeferredByForm.value = false;
     completeActivationWait(true);
     window.location.reload();
 }
@@ -165,7 +165,19 @@ export async function checkForCodeUpdate() {
 /**
  * Safely activate a waiting Service Worker and reload ONLY if no record is being filled.
  */
-export async function applyPendingUpdate() {
+export function applyPendingUpdate() {
+    if (activationInFlight) {
+        return activationInFlight;
+    }
+
+    activationInFlight = applyPendingUpdateInternal().finally(() => {
+        activationInFlight = null;
+    });
+
+    return activationInFlight;
+}
+
+async function applyPendingUpdateInternal() {
     const worker = waitingWorker || registration?.waiting;
 
     if (!worker) {
@@ -173,7 +185,6 @@ export async function applyPendingUpdate() {
     }
 
     if (isFillingRecordGetter()) {
-        updateDeferredByForm.value = true;
         return { applied: false, reason: 'record-open' };
     }
 

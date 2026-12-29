@@ -41,10 +41,6 @@ const props = defineProps({
         type: Object,
         default: null,
     },
-    updateDeferred: {
-        type: Boolean,
-        default: false,
-    },
 });
 
 const emit = defineEmits(['close', 'record-saved', 'filling-change', 'change-worker']);
@@ -1047,14 +1043,6 @@ onBeforeUnmount(() => {
             >
                 Reintentar GPS
             </button>
-        </div>
-
-        <div
-            v-if="updateDeferred"
-            role="status"
-            class="rounded-2xl border-2 border-warning/60 bg-warning/15 px-4 py-3 text-xs font-bold text-text"
-        >
-            Hay una actualización disponible. No se recargará la pantalla mientras llenas este registro.
         </div>
 
         <!-- Main high-contrast card -->

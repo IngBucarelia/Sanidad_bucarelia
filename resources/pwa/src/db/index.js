@@ -8,6 +8,7 @@ import Dexie from 'dexie';
  * - For future schema changes, always increment the version number (`db.version(N).stores(...)`)
  *   and keep `records` intact (adding only new indexes/fields or using `.upgrade()`).
  * - Draft and pending records MUST survive every app update and database migration.
+ * - Service-worker/cache updates must never remove this IndexedDB database or its records store.
  */
 export const db = new Dexie('sanidad_bucarelia_pwa');
 
