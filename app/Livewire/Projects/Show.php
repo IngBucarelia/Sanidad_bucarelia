@@ -148,7 +148,11 @@ class Show extends Component
     {
         $project = Project::query()
             ->with('creator')
-            ->withCount('workers')
+            ->withCount([
+                'workers as workers_count' => fn ($workerQuery) => $workerQuery
+                    ->where('workers.is_active', true)
+                    ->where('project_workers.is_active', true),
+            ])
             ->find($this->projectId);
 
         if ($project === null) {
