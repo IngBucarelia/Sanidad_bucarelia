@@ -576,8 +576,11 @@ class CyberTrackerParser
                     $sourceControl['kind'] = 'list';
                     $recognizedControls[] = 'list';
                     $multiSelect = strtolower(trim($this->readNodeValue($control, 'MultiSelect')));
+                    $hasQuantityDetails = $this->isListWithQuantityDetails($control);
 
-                    if ($multiSelect === 'true' || $multiSelect === '1') {
+                    if ($hasQuantityDetails) {
+                        $screenType = FormScreen::TYPE_LIST_WITH_QUANTITIES;
+                    } elseif ($multiSelect === 'true' || $multiSelect === '1') {
                         $screenType = FormScreen::TYPE_MULTIPLE_CHOICE;
                     } else {
                         $screenType = FormScreen::TYPE_SINGLE_CHOICE;
@@ -858,6 +861,14 @@ class CyberTrackerParser
         }
 
         return null;
+    }
+
+    private function isListWithQuantityDetails(DOMElement $control): bool
+    {
+        $listMode = strtolower(trim($this->readNodeValue($control, 'ListMode')));
+        $detailsOnDown = strtolower(trim($this->readNodeValue($control, 'DetailsOnDown')));
+
+        return $listMode === '5' && in_array($detailsOnDown, ['true', '1'], true);
     }
 
     /**
