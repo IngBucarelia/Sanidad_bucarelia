@@ -255,6 +255,14 @@ const progressPercent = computed(() => {
     return Math.min(100, Math.round((visitedCount.value / totalScreens) * 100));
 });
 
+const progressStageLabel = computed(() => {
+    if (savedPending.value) return 'Guardado como pendiente';
+    if (completed.value) return 'Revisión final';
+    if (currentScreen.value?.flowId === 'main') return `Flujo principal (${props.project.name})`;
+
+    return 'Rama';
+});
+
 const numberHint = computed(() => {
     const screen = currentScreen.value;
     if (!screen) return '';
@@ -894,12 +902,8 @@ onBeforeUnmount(() => {
                 @click="handleClose"
             >
                 <span aria-hidden="true">←</span>
-                <span>{{ savedPending ? 'Volver' : 'Salir (guarda borrador)' }}</span>
+                <span>Salir</span>
             </button>
-
-            <span class="rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-bold text-primary shadow-soft-sm">
-                {{ project.name }} · v{{ version }}
-            </span>
 
             <button
                 v-if="!savedPending"
@@ -962,17 +966,7 @@ onBeforeUnmount(() => {
             <!-- Progress header -->
             <div class="border-b border-border bg-background/60 px-5 py-3.5 sm:px-6">
                 <div class="flex items-center justify-between text-xs font-bold text-text/80">
-                    <span>
-                        {{
-                            savedPending
-                                ? 'Guardado como pendiente'
-                                : completed
-                                  ? 'Revisión final'
-                                  : currentScreen?.flowId === 'main'
-                                    ? 'Flujo principal'
-                                    : 'Rama'
-                        }}
-                    </span>
+                    <span>{{ progressStageLabel }}</span>
                     <span>{{ progressPercent }}%</span>
                 </div>
                 <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-border">
