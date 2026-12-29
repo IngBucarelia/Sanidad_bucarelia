@@ -5,6 +5,37 @@
         </x-alert>
     @endif
 
+    @if ($canManage)
+        <section class="flex flex-col gap-4 rounded-3xl border border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
+            <div class="max-w-2xl">
+                <h2 class="text-lg font-semibold text-text">Conectar un celular</h2>
+                <p class="mt-1 text-sm text-text/60">
+                    Selecciona el primer proyecto que tendrá el celular y genera un QR de un solo uso.
+                    Después podrás agregarle otros proyectos desde su ficha.
+                </p>
+            </div>
+            <div class="flex w-full flex-col gap-2 sm:w-auto sm:min-w-80 sm:flex-row sm:items-end">
+                <x-select
+                    name="activationProjectId"
+                    label="Proyecto"
+                    :options="$connectableProjectOptions"
+                    placeholder="Selecciona un proyecto"
+                    :selected="$activationProjectId"
+                    wire:model="activationProjectId"
+                />
+                <x-button
+                    wire:click="connectDevice"
+                    wire:loading.attr="disabled"
+                    wire:target="connectDevice"
+                    :disabled="$connectableProjectOptions === []"
+                    class="shrink-0"
+                >
+                    Conectar
+                </x-button>
+            </div>
+        </section>
+    @endif
+
     <section class="overflow-hidden rounded-3xl border border-border bg-surface">
         <div class="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
@@ -22,7 +53,7 @@
 
         @if ($devices->isEmpty())
             <div class="p-10 text-center text-sm text-text/60">
-                No hay celulares registrados. Genera un QR desde la pestaña Celulares de un proyecto.
+                No hay celulares registrados. Selecciona un proyecto y pulsa Conectar para generar el primer QR.
             </div>
         @else
             <ul class="divide-y divide-border">
@@ -95,4 +126,42 @@
             </div>
         </section>
     @endif
+
+    <x-modal name="global-device-activation-modal" title="Conectar un celular" max-width="lg">
+        @if ($activationId !== null)
+            <div
+                x-data="projectActivationQr(@js($activationUrl))"
+                x-on:open-modal.window="if ($event.detail === 'global-device-activation-modal' || $event.detail?.[0] === 'global-device-activation-modal') render()"
+                class="space-y-5 text-center"
+            >
+                <p class="text-sm text-text/65">Escanea el QR desde la app o escribe este código:</p>
+                <div class="rounded-2xl border-2 border-primary/20 bg-background/50 p-4">
+                    <p class="font-mono text-3xl font-bold tracking-[0.24em] text-primary">{{ $activationCode }}</p>
+                </div>
+                <div class="mx-auto flex w-fit rounded-3xl border border-border bg-white p-3">
+                    <canvas x-ref="canvas" aria-label="Código QR de activación"></canvas>
+                </div>
+                <div class="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-left">
+                    <p class="text-sm font-semibold text-text">El celular debe abrir la aplicación instalada</p>
+                    <p class="mt-1 text-xs leading-relaxed text-text/65">
+                        El código agrega el proyecto seleccionado a esta instalación sin solicitar cédula durante la conexión.
+                    </p>
+                </div>
+                <p class="text-xs text-text/55">
+                    Vence el {{ \Illuminate\Support\Carbon::parse($activationExpiresAt)->locale('es')->translatedFormat('d M Y, H:i') }}.
+                    Máximo 10 intentos.
+                </p>
+                <p x-show="error" x-text="error" class="text-sm text-danger"></p>
+            </div>
+        @endif
+
+        <x-slot:footer>
+            @if ($activationId !== null)
+                <x-button variant="danger" wire:click="revokeActivation">Revocar código</x-button>
+            @endif
+            <x-button variant="secondary" x-on:click="$dispatch('close-modal', 'global-device-activation-modal')">
+                Cerrar
+            </x-button>
+        </x-slot:footer>
+    </x-modal>
 </div>

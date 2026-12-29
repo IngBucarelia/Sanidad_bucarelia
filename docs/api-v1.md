@@ -24,7 +24,7 @@ $base = 'http://localhost/Sanidad_bucarelia/public/api/v1'
 
 ### 1. Activar un celular
 
-En el proyecto publicado abre **Celulares** y selecciona **Conectar celulares**. El QR abre `/app?activation=CODIGO`; también se puede escribir el código.
+En el módulo **Celulares**, selecciona un proyecto publicado y pulsa **Conectar**. El QR abre `/app?activation=CODIGO`; también se puede escribir el código.
 
 ```powershell
 $body = @{

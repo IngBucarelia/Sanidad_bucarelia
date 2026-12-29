@@ -14,7 +14,7 @@ use Livewire\Component;
 #[Layout('layouts.app', ['title' => 'Proyecto'])]
 class Show extends Component
 {
-    private const TABS = ['summary', 'forms', 'devices', 'workers', 'data'];
+    private const TABS = ['summary', 'forms', 'data'];
 
     #[Locked]
     public int $projectId = 0;
@@ -122,14 +122,8 @@ class Show extends Component
         $actor = auth()->user();
         $canManageForm = $actor instanceof User && $actor->can('manageForm', $project);
         $canViewRecords = $actor instanceof User && $actor->can('viewRecords', $project);
-        $canManageDevices = $actor instanceof User && $actor->can('manageDevices', $project);
-        $canManageWorkers = $actor instanceof User && $actor->can('manageWorkers', $project);
 
-        if (
-            ($this->tab === 'data' && ! $canViewRecords)
-            || ($this->tab === 'devices' && ! $canManageDevices)
-            || ($this->tab === 'workers' && ! $canManageWorkers)
-        ) {
+        if ($this->tab === 'data' && ! $canViewRecords) {
             $this->tab = 'summary';
         }
 
@@ -137,8 +131,6 @@ class Show extends Component
             'project' => $project,
             'canManageForm' => $canManageForm,
             'canViewRecords' => $canViewRecords,
-            'canManageDevices' => $canManageDevices,
-            'canManageWorkers' => $canManageWorkers,
             'recordsCount' => $canViewRecords ? $project->records()->count() : 0,
             'versions' => $this->tab === 'forms' ? $project->versions()->with('author')->get() : collect(),
         ]);

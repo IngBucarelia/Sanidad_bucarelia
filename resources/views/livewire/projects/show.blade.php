@@ -170,32 +170,6 @@
                 >
                     Formulario
                 </button>
-                @if ($canManageDevices)
-                    <button
-                        type="button"
-                        role="tab"
-                        id="project-tab-devices"
-                        aria-controls="project-panel-devices"
-                        aria-selected="{{ $tab === 'devices' ? 'true' : 'false' }}"
-                        wire:click="setTab('devices')"
-                        class="whitespace-nowrap border-b-2 px-4 py-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $tab === 'devices' ? 'border-primary text-primary' : 'border-transparent text-text/60 hover:text-text' }}"
-                    >
-                        Celulares
-                    </button>
-                @endif
-                @if ($canManageWorkers)
-                    <button
-                        type="button"
-                        role="tab"
-                        id="project-tab-workers"
-                        aria-controls="project-panel-workers"
-                        aria-selected="{{ $tab === 'workers' ? 'true' : 'false' }}"
-                        wire:click="setTab('workers')"
-                        class="whitespace-nowrap border-b-2 px-4 py-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $tab === 'workers' ? 'border-primary text-primary' : 'border-transparent text-text/60 hover:text-text' }}"
-                    >
-                        Trabajadores
-                    </button>
-                @endif
                 @if ($canViewRecords)
                     <button
                         type="button"
@@ -280,28 +254,6 @@
                             <dd class="mt-2 break-all font-mono text-xs text-text/70">{{ $project->uuid }}</dd>
                         </div>
                     </dl>
-                </div>
-            @elseif ($tab === 'devices' && $canManageDevices)
-                <div
-                    id="project-panel-devices"
-                    role="tabpanel"
-                    aria-labelledby="project-tab-devices"
-                >
-                    <livewire:projects.devices-tab
-                        :project="$project"
-                        :key="'project-devices-tab-'.$project->id"
-                    />
-                </div>
-            @elseif ($tab === 'workers' && $canManageWorkers)
-                <div
-                    id="project-panel-workers"
-                    role="tabpanel"
-                    aria-labelledby="project-tab-workers"
-                >
-                    <livewire:projects.workers-tab
-                        :project="$project"
-                        :key="'project-workers-tab-'.$project->id"
-                    />
                 </div>
             @elseif ($tab === 'data' && $canViewRecords)
                 <div

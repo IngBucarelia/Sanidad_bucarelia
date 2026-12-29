@@ -88,18 +88,44 @@
     @endif
 
     <section class="overflow-hidden rounded-3xl border border-border bg-surface">
-        <div class="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div class="border-b border-border p-5 sm:px-6">
             <div>
                 <h2 class="font-semibold text-text">Catálogo global</h2>
                 <p class="mt-0.5 text-xs text-text/55">{{ $workers->count() }} trabajador(es).</p>
             </div>
-            <input
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Buscar por nombre o cédula"
-                aria-label="Buscar trabajador"
-                class="min-h-[42px] w-full rounded-2xl border border-border bg-background/50 px-4 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:max-w-xs"
-            >
+
+            <div class="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_12rem_15rem_auto] lg:items-end">
+                <div>
+                    <label for="worker-search" class="mb-1.5 block text-sm font-medium text-text">Buscar</label>
+                    <input
+                        id="worker-search"
+                        type="search"
+                        wire:model.live.debounce.300ms="search"
+                        placeholder="Nombre o cédula"
+                        class="min-h-[42px] w-full rounded-2xl border border-border bg-background/50 px-4 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                </div>
+
+                <x-select
+                    name="workerStatus"
+                    label="Estado"
+                    :options="['all' => 'Todos', 'active' => 'Activos', 'inactive' => 'Desactivados']"
+                    :selected="$workerStatus"
+                    wire:model.live="workerStatus"
+                />
+
+                <x-select
+                    name="projectFilter"
+                    label="Proyecto"
+                    :options="['' => 'Todos los proyectos'] + $projects->pluck('name', 'id')->all()"
+                    :selected="$projectFilter"
+                    wire:model.live="projectFilter"
+                />
+
+                @if ($search !== '' || $workerStatus !== 'all' || $projectFilter !== '')
+                    <x-button variant="secondary" wire:click="clearFilters">Limpiar</x-button>
+                @endif
+            </div>
         </div>
 
         @if ($canManage && $workers->isNotEmpty())

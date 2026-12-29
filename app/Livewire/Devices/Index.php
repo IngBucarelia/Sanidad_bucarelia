@@ -3,6 +3,7 @@
 namespace App\Livewire\Devices;
 
 use App\Models\Device;
+use App\Models\DeviceActivation;
 use App\Models\Project;
 use App\Models\ProjectDevice;
 use Illuminate\Contracts\View\View;
@@ -15,7 +16,19 @@ use Livewire\Component;
 #[Layout('layouts.app', ['title' => 'Celulares'])]
 class Index extends Component
 {
+    private const ACTIVATION_MINUTES = 15;
+
     public string $search = '';
+
+    public string $activationProjectId = '';
+
+    public ?int $activationId = null;
+
+    public string $activationCode = '';
+
+    public string $activationUrl = '';
+
+    public ?string $activationExpiresAt = null;
 
     #[Locked]
     public ?int $editingDeviceId = null;
@@ -33,6 +46,67 @@ class Index extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', Device::class);
+    }
+
+    public function connectDevice(): void
+    {
+        $this->authorizeDeviceManagement();
+
+        $project = Project::visibleTo(auth()->user())->find((int) $this->activationProjectId);
+        abort_if($project === null, 422, 'Selecciona un proyecto válido para conectar el celular.');
+        $this->authorize('manageDevices', $project);
+        abort_unless($project->versions()->exists(), 422, 'Publica el proyecto antes de conectar un celular.');
+        abort_if($project->isArchived(), 422, 'Restaura el proyecto antes de conectar un celular.');
+
+        $actor = auth()->user();
+        abort_unless($actor !== null, 401);
+
+        DB::transaction(function () use ($project, $actor): void {
+            $project->deviceActivations()
+                ->whereNull('consumed_at')
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+
+            do {
+                $code = $this->generateActivationCode();
+            } while (DeviceActivation::query()->where('code', $code)->exists());
+
+            $activation = $project->deviceActivations()->create([
+                'created_by' => $actor->id,
+                'code' => $code,
+                'attempts' => 0,
+                'max_attempts' => 10,
+                'expires_at' => now()->addMinutes(self::ACTIVATION_MINUTES),
+                'created_at' => now(),
+            ]);
+
+            $this->setActivation($activation);
+        });
+
+        $this->dispatch('open-modal', 'global-device-activation-modal');
+        $this->showFeedback('Código de conexión generado. Vence en 15 minutos.');
+    }
+
+    public function revokeActivation(): void
+    {
+        $this->authorizeDeviceManagement();
+        abort_if($this->activationId === null, 422, 'No hay un código de conexión vigente.');
+
+        $activation = DeviceActivation::query()->findOrFail($this->activationId);
+        $project = $activation->project;
+        abort_if($project === null || ! Project::visibleTo(auth()->user())->whereKey($project->id)->exists(), 403);
+        $this->authorize('manageDevices', $project);
+
+        if ($activation->consumed_at === null && $activation->revoked_at === null) {
+            $activation->update(['revoked_at' => now()]);
+        }
+
+        $this->activationId = null;
+        $this->activationCode = '';
+        $this->activationUrl = '';
+        $this->activationExpiresAt = null;
+        $this->dispatch('close-modal', 'global-device-activation-modal');
+        $this->showFeedback('Código revocado correctamente.');
     }
 
     public function editDevice(int $deviceId): void
@@ -148,9 +222,16 @@ class Index extends Component
             ->orderBy('name')
             ->get();
 
+        $connectableProjects = Project::visibleTo(auth()->user())
+            ->where('status', '!=', Project::STATUS_ARCHIVED)
+            ->has('versions')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         return view('livewire.devices.index', [
             'devices' => $devices,
             'projects' => Project::visibleTo(auth()->user())->orderBy('name')->get(['id', 'name', 'status']),
+            'connectableProjectOptions' => $connectableProjects->pluck('name', 'id')->all(),
             'canManage' => auth()->user()?->hasPermission('devices.manage') ?? false,
             'editingDevice' => $this->editingDeviceId !== null
                 ? Device::query()->find($this->editingDeviceId)
@@ -163,5 +244,37 @@ class Index extends Component
         $this->feedbackType = $type;
         $this->feedbackMessage = $message;
         $this->feedbackKey++;
+    }
+
+    private function authorizeDeviceManagement(): void
+    {
+        abort_unless(
+            auth()->user()?->hasPermission('devices.manage'),
+            403,
+            'No tienes permiso para administrar celulares.'
+        );
+    }
+
+    private function setActivation(DeviceActivation $activation): void
+    {
+        $this->activationId = $activation->id;
+        $this->activationCode = $activation->code;
+        $activationUrl = route('pwa.index').'?activation='.urlencode($activation->code);
+        $this->activationUrl = app()->environment('production')
+            ? preg_replace('/^http:/i', 'https:', $activationUrl) ?? $activationUrl
+            : $activationUrl;
+        $this->activationExpiresAt = $activation->expires_at->toISOString();
+    }
+
+    private function generateActivationCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $code = '';
+
+        for ($index = 0; $index < 8; $index++) {
+            $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $code;
     }
 }

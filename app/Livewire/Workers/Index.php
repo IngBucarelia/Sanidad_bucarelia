@@ -24,6 +24,10 @@ class Index extends Component
 
     public string $search = '';
 
+    public string $workerStatus = 'all';
+
+    public string $projectFilter = '';
+
     public string $documentNumber = '';
 
     public string $name = '';
@@ -56,6 +60,29 @@ class Index extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', Worker::class);
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->selectedWorkerIds = [];
+    }
+
+    public function updatedWorkerStatus(): void
+    {
+        $this->selectedWorkerIds = [];
+    }
+
+    public function updatedProjectFilter(): void
+    {
+        $this->selectedWorkerIds = [];
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->workerStatus = 'all';
+        $this->projectFilter = '';
+        $this->selectedWorkerIds = [];
     }
 
     public function createWorker(): void
@@ -376,6 +403,15 @@ class Index extends Component
                     $search->where('name', 'like', "%{$term}%")
                         ->orWhere('document_number', 'like', "%{$term}%");
                 }))
+            ->when($this->workerStatus === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($this->workerStatus === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when(
+                $this->projectFilter !== '',
+                fn ($query) => $query->whereHas(
+                    'projectAssignments',
+                    fn ($assignmentQuery) => $assignmentQuery->where('project_id', (int) $this->projectFilter)
+                )
+            )
             ->orderByDesc('is_active')
             ->orderBy('name');
     }
