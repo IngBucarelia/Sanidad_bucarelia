@@ -20,8 +20,8 @@
 
 <div
     x-data="{ open: false }"
-    x-on:open-modal.window="if ($event.detail === @js($name)) open = true"
-    x-on:close-modal.window="if (! $event.detail || $event.detail === @js($name)) open = false"
+    x-on:open-modal.window="if ($event.detail === @js($name) || $event.detail?.[0] === @js($name) || $event.detail?.name === @js($name)) open = true"
+    x-on:close-modal.window="if (! $event.detail || $event.detail === @js($name) || $event.detail?.[0] === @js($name) || $event.detail?.name === @js($name)) open = false"
     x-on:keydown.escape.window="open = false"
     x-show="open"
     x-cloak
