@@ -34,12 +34,22 @@ class Index extends Component
     #[Locked]
     public ?int $editingReportId = null;
 
+    #[Locked]
+    public ?int $editingColumnIndex = null;
+
     public string $reportName = '';
 
     public string $reportDescription = '';
 
+    public string $columnLabel = '';
+
     /**
-     * @var list<array{label: string, screen_ids: list<int|string>}>
+     * @var list<string>
+     */
+    public array $columnSourceIds = [];
+
+    /**
+     * @var list<array{label: string, screen_ids: list<string>}>
      */
     public array $columns = [];
 
@@ -135,7 +145,7 @@ class Index extends Component
         $this->editingReportId = null;
         $this->reportName = '';
         $this->reportDescription = '';
-        $this->columns = [$this->emptyColumn()];
+        $this->columns = [];
         $this->editing = true;
         $this->selectedReportId = '';
     }
@@ -155,19 +165,108 @@ class Index extends Component
         $this->reportDescription = $report->description ?? '';
         $this->columns = $report->columns->map(fn ($column): array => [
             'label' => $column->label,
-            'screen_ids' => array_map('intval', $column->screen_ids),
+            'screen_ids' => array_map('strval', $column->screen_ids),
         ])->values()->all();
         $this->editing = true;
     }
 
-    public function addColumn(): void
+    public function openCreateColumnModal(): void
     {
-        $this->columns[] = $this->emptyColumn();
+        if (count($this->columns) >= 50) {
+            $this->showFeedback('error', 'Un reporte puede tener máximo 50 columnas.');
+
+            return;
+        }
+
+        $this->editingColumnIndex = null;
+        $this->columnLabel = '';
+        $this->columnSourceIds = [];
+        $this->resetValidation();
+        $this->dispatch('open-modal', 'field-report-column-modal');
+    }
+
+    public function openEditColumnModal(int $index): void
+    {
+        $column = $this->columns[$index] ?? null;
+
+        if (! is_array($column)) {
+            return;
+        }
+
+        $this->editingColumnIndex = $index;
+        $this->columnLabel = (string) ($column['label'] ?? '');
+        $this->columnSourceIds = array_map(
+            'strval',
+            is_array($column['screen_ids'] ?? null) ? $column['screen_ids'] : [],
+        );
+        $this->resetValidation();
+        $this->dispatch('open-modal', 'field-report-column-modal');
+    }
+
+    public function closeColumnModal(): void
+    {
+        $this->editingColumnIndex = null;
+        $this->columnLabel = '';
+        $this->columnSourceIds = [];
+        $this->resetValidation();
+        $this->dispatch('close-modal', 'field-report-column-modal');
+    }
+
+    public function saveColumn(FieldReportService $service): void
+    {
+        $project = $this->selectedProject();
+
+        if ($project === null) {
+            $this->showFeedback('error', 'El proyecto seleccionado ya no está disponible.');
+
+            return;
+        }
+
+        $this->columnLabel = trim($this->columnLabel);
+        $this->columnSourceIds = array_values(array_unique(array_map('strval', $this->columnSourceIds)));
+        $allowedSourceIds = array_map('strval', array_keys($service->screensForProject($project)));
+        $allowedSourceIds = array_merge($allowedSourceIds, array_keys(FieldReportService::RECORD_SOURCES));
+
+        $validated = $this->validate([
+            'columnLabel' => ['required', 'string', 'max:120'],
+            'columnSourceIds' => ['required', 'array', 'min:1'],
+            'columnSourceIds.*' => ['required', 'string', Rule::in($allowedSourceIds)],
+        ], [
+            'columnLabel.required' => 'Escribe el título de la columna.',
+            'columnSourceIds.required' => 'Selecciona al menos una fuente de información.',
+            'columnSourceIds.min' => 'Selecciona al menos una fuente de información.',
+            'columnSourceIds.*.in' => 'La fuente seleccionada ya no está disponible.',
+        ]);
+
+        foreach ($this->columns as $index => $column) {
+            if (
+                $index !== $this->editingColumnIndex
+                && strcasecmp((string) ($column['label'] ?? ''), $validated['columnLabel']) === 0
+            ) {
+                $this->addError('columnLabel', 'Ya existe otra columna con este título.');
+
+                return;
+            }
+        }
+
+        $column = [
+            'label' => $validated['columnLabel'],
+            'screen_ids' => $validated['columnSourceIds'],
+        ];
+
+        if ($this->editingColumnIndex !== null && array_key_exists($this->editingColumnIndex, $this->columns)) {
+            $this->columns[$this->editingColumnIndex] = $column;
+        } else {
+            $this->columns[] = $column;
+        }
+
+        $this->columns = array_values($this->columns);
+        $this->closeColumnModal();
     }
 
     public function removeColumn(int $index): void
     {
-        if (! array_key_exists($index, $this->columns) || count($this->columns) <= 1) {
+        if (! array_key_exists($index, $this->columns)) {
             return;
         }
 
@@ -176,28 +275,21 @@ class Index extends Component
         $this->resetValidation();
     }
 
-    public function moveColumnUp(int $index): void
+    public function reorderColumns(int $from, int $to): void
     {
-        if ($index <= 0 || ! array_key_exists($index, $this->columns)) {
+        if (
+            $from === $to
+            || ! array_key_exists($from, $this->columns)
+            || ! array_key_exists($to, $this->columns)
+        ) {
             return;
         }
 
-        [$this->columns[$index - 1], $this->columns[$index]] = [
-            $this->columns[$index],
-            $this->columns[$index - 1],
-        ];
-    }
-
-    public function moveColumnDown(int $index): void
-    {
-        if (! array_key_exists($index, $this->columns) || $index >= count($this->columns) - 1) {
-            return;
-        }
-
-        [$this->columns[$index], $this->columns[$index + 1]] = [
-            $this->columns[$index + 1],
-            $this->columns[$index],
-        ];
+        $column = $this->columns[$from];
+        unset($this->columns[$from]);
+        $remaining = array_values($this->columns);
+        array_splice($remaining, $to, 0, [$column]);
+        $this->columns = $remaining;
     }
 
     public function saveReport(FieldReportService $service): void
@@ -244,7 +336,10 @@ class Index extends Component
                 'screen_ids' => [],
             ], $this->columns));
 
-        $screenIds = array_map('intval', array_keys($service->screensForProject($project)));
+        $allowedSourceIds = array_merge(
+            array_map('strval', array_keys($service->screensForProject($project))),
+            array_keys(FieldReportService::RECORD_SOURCES),
+        );
 
         $validated = $this->validate([
             'reportName' => [
@@ -259,14 +354,14 @@ class Index extends Component
             'columns' => ['required', 'array', 'min:1', 'max:50'],
             'columns.*.label' => ['required', 'string', 'max:120', 'distinct'],
             'columns.*.screen_ids' => ['required', 'array', 'min:1'],
-            'columns.*.screen_ids.*' => ['required', 'integer', Rule::in($screenIds)],
+            'columns.*.screen_ids.*' => ['required', 'string', Rule::in($allowedSourceIds)],
         ], [
             'reportName.unique' => 'Este proyecto ya tiene un reporte con ese nombre.',
             'columns.min' => 'Agrega al menos una columna al reporte.',
             'columns.*.label.distinct' => 'Los títulos de las columnas deben ser diferentes.',
-            'columns.*.screen_ids.required' => 'Selecciona al menos una pantalla para esta columna.',
-            'columns.*.screen_ids.min' => 'Selecciona al menos una pantalla para esta columna.',
-            'columns.*.screen_ids.*.in' => 'La pantalla seleccionada ya no pertenece al formulario del proyecto.',
+            'columns.*.screen_ids.required' => 'Selecciona al menos una fuente de información para esta columna.',
+            'columns.*.screen_ids.min' => 'Selecciona al menos una fuente de información para esta columna.',
+            'columns.*.screen_ids.*.in' => 'La fuente seleccionada ya no está disponible para este proyecto.',
         ]);
 
         $report = DB::transaction(function () use ($project, $target, $validated): FieldReport {
@@ -285,7 +380,7 @@ class Index extends Component
             foreach ($validated['columns'] as $index => $column) {
                 $report->columns()->create([
                     'label' => $column['label'],
-                    'screen_ids' => array_map('intval', $column['screen_ids']),
+                    'screen_ids' => array_map('strval', $column['screen_ids']),
                     'sort_order' => $index,
                 ]);
             }
@@ -306,11 +401,15 @@ class Index extends Component
 
     public function cancelEditor(bool $clearFeedback = true): void
     {
+        $this->dispatch('close-modal', 'field-report-column-modal');
         $this->editing = false;
         $this->editingReportId = null;
         $this->reportName = '';
         $this->reportDescription = '';
         $this->columns = [];
+        $this->editingColumnIndex = null;
+        $this->columnLabel = '';
+        $this->columnSourceIds = [];
         $this->resetValidation();
 
         if ($clearFeedback) {
@@ -358,6 +457,11 @@ class Index extends Component
         $reports = collect();
         $selectedReport = null;
         $screens = [];
+        $recordSources = FieldReportService::RECORD_SOURCES;
+        $sourceLabels = array_map(
+            fn (array $source): string => $source['label'],
+            $recordSources,
+        );
         $records = null;
         $reportRows = collect();
         $canCreate = false;
@@ -372,6 +476,10 @@ class Index extends Component
 
             if ($this->editing) {
                 $screens = $reportService->screensForProject($project);
+
+                foreach ($screens as $screen) {
+                    $sourceLabels[(string) $screen['id']] = $screen['title'];
+                }
             }
 
             $canCreate = $user->can('create', [FieldReport::class, $project]);
@@ -396,6 +504,8 @@ class Index extends Component
             'reports' => $reports,
             'selectedReport' => $selectedReport,
             'screens' => $screens,
+            'recordSources' => $recordSources,
+            'sourceLabels' => $sourceLabels,
             'records' => $records,
             'reportRows' => $reportRows,
             'canCreate' => $canCreate,

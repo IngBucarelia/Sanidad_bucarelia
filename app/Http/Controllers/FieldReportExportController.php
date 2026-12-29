@@ -35,34 +35,11 @@ class FieldReportExportController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, array_merge([
-                'Fecha de captura',
-                'Fecha de sincronización',
-                'Trabajador',
-                'Cédula',
-                'Dispositivo',
-                'Usuario histórico',
-                'Versión de app',
-                'Versión del formulario',
-                'Latitud y longitud',
-                'Por revisar',
-            ], $fieldReport->columns->pluck('label')->all()), ';');
+            fputcsv($out, $fieldReport->columns->pluck('label')->all(), ';');
 
             foreach ($records as $record) {
                 $row = $reportService->formatRecord($record, $fieldReport);
-
-                fputcsv($out, array_merge([
-                    $row['captured_at'],
-                    $row['synced_at'],
-                    $row['worker_name'],
-                    $row['worker_document'],
-                    $row['device'],
-                    $row['historical_user'],
-                    $row['app_version'],
-                    'v'.$row['version'],
-                    $row['gps'],
-                    $row['needs_review'] ? 'Sí' : 'No',
-                ], $row['columns']), ';');
+                fputcsv($out, $row['columns'], ';');
             }
 
             fclose($out);

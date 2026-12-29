@@ -11,7 +11,7 @@
             <p class="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Módulos</p>
             <h2 class="mt-1 text-2xl font-bold tracking-tight text-text sm:text-3xl">Registros de campo</h2>
             <p class="mt-2 text-sm leading-relaxed text-text/65">
-                Crea reportes por proyecto y agrupa en una misma columna la información de una o varias pantallas del formulario.
+                Crea reportes por proyecto y agrupa en una misma columna los datos del registro y las respuestas de una o varias pantallas.
             </p>
         </div>
 
@@ -116,119 +116,106 @@
                     <div>
                         <h3 class="text-lg font-semibold text-text">Columnas del reporte</h3>
                         <p class="mt-1 text-sm text-text/60">
-                            Cada columna puede consolidar las respuestas de una o varias pantallas. El orden definido aquí será el orden en la tabla.
+                            Agrega, edita o arrastra las columnas para definir el contenido y el orden del reporte.
                         </p>
                     </div>
-                    <x-button type="button" variant="secondary" wire:click="addColumn">
+                    <x-button type="button" wire:click="openCreateColumnModal">
                         Agregar columna
                     </x-button>
                 </div>
 
-                @if ($screens === [])
-                    <x-alert variant="warning" title="No hay pantallas disponibles">
-                        El proyecto todavía no tiene preguntas configuradas o publicadas que se puedan agregar al reporte.
+                @if ($columns === [])
+                    <x-alert variant="warning" title="Todavía no hay columnas">
+                        Agrega una columna y selecciona en el modal los datos que debe mostrar.
                     </x-alert>
-                @endif
+                @else
+                    <div
+                        x-data="{ dragging: null }"
+                        class="space-y-3"
+                        aria-label="Columnas del reporte. Arrastra el control de cada tarjeta para cambiar el orden."
+                    >
+                        @foreach ($columns as $columnIndex => $column)
+                            @php
+                                $columnSources = array_map(
+                                    fn ($sourceId) => $sourceLabels[(string) $sourceId] ?? 'Fuente no disponible',
+                                    $column['screen_ids'] ?? [],
+                                );
+                            @endphp
 
-                @foreach ($columns as $columnIndex => $column)
-                    <x-card wire:key="field-report-column-{{ $columnIndex }}" padding="p-5 sm:p-6">
-                        <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
-                            <div class="flex items-center gap-2 lg:flex-col">
-                                <span class="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
-                                    {{ $columnIndex + 1 }}
-                                </span>
-                                <button
-                                    type="button"
-                                    wire:click="moveColumnUp({{ $columnIndex }})"
-                                    @disabled($columnIndex === 0)
-                                    class="flex h-8 w-8 items-center justify-center rounded-full text-text/50 transition hover:bg-background hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                                    aria-label="Mover columna hacia arriba"
-                                >
-                                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                        <path fill-rule="evenodd" d="M10 16a.75.75 0 0 1-.75-.75V6.81L6.28 9.78a.75.75 0 0 1-1.06-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06l-2.97-2.97v8.44A.75.75 0 0 1 10 16Z" clip-rule="evenodd" />
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="moveColumnDown({{ $columnIndex }})"
-                                    @disabled($columnIndex === count($columns) - 1)
-                                    class="flex h-8 w-8 items-center justify-center rounded-full text-text/50 transition hover:bg-background hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                                    aria-label="Mover columna hacia abajo"
-                                >
-                                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                        <path fill-rule="evenodd" d="M10 4a.75.75 0 0 1 .75.75v8.44l2.97-2.97a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0l-4.25-4.25a.75.75 0 0 1 1.06-1.06l2.97 2.97V4.75A.75.75 0 0 1 10 4Z" clip-rule="evenodd" />
-                                    </svg>
-                                </button>
-                            </div>
+                            <article
+                                wire:key="field-report-column-{{ $columnIndex }}-{{ md5($column['label'].implode('|', $column['screen_ids'] ?? [])) }}"
+                                x-on:dragover.prevent
+                                x-on:drop.prevent="if (dragging !== null) { $wire.reorderColumns(dragging, {{ $columnIndex }}) }; dragging = null"
+                                class="rounded-2xl border border-border bg-surface p-4 shadow-soft-sm transition"
+                                :class="dragging === {{ $columnIndex }} ? 'opacity-50 ring-2 ring-primary/30' : ''"
+                            >
+                                <div class="flex items-start gap-3">
+                                    <span
+                                        draggable="true"
+                                        x-on:dragstart="$event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', '{{ $columnIndex }}'); dragging = {{ $columnIndex }}"
+                                        x-on:dragend="dragging = null"
+                                        class="flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-text/35 transition hover:bg-background hover:text-primary active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        title="Arrastrar para cambiar de posición"
+                                        aria-label="Arrastrar columna {{ $column['label'] }}"
+                                        role="button"
+                                        tabindex="0"
+                                    >
+                                        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                            <path d="M6.5 4a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm7 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5ZM6.5 11.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm7 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm-7 7.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm7 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z" />
+                                        </svg>
+                                    </span>
 
-                            <div class="min-w-0 flex-1 space-y-5">
-                                <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                                    <x-input
-                                        name="columns.{{ $columnIndex }}.label"
-                                        label="Título de la columna"
-                                        placeholder="Ej. Lotes"
-                                        wire:model="columns.{{ $columnIndex }}.label"
-                                        required
-                                    />
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
+                                        {{ $columnIndex + 1 }}
+                                    </span>
 
-                                    @if (count($columns) > 1)
-                                        <button
-                                            type="button"
-                                            wire:click="removeColumn({{ $columnIndex }})"
-                                            class="self-end rounded-full px-4 py-2.5 text-sm font-semibold text-danger transition hover:bg-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/30"
-                                        >
-                                            Quitar columna
-                                        </button>
-                                    @endif
-                                </div>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                            <div class="min-w-0">
+                                                <h4 class="truncate font-semibold text-text">{{ $column['label'] }}</h4>
+                                                <p class="mt-1 text-xs text-text/55">
+                                                    {{ count($column['screen_ids'] ?? []) }}
+                                                    {{ count($column['screen_ids'] ?? []) === 1 ? 'fuente seleccionada' : 'fuentes seleccionadas' }}
+                                                </p>
+                                            </div>
 
-                                <fieldset>
-                                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                        <legend class="text-sm font-semibold text-text">Pantallas que alimentan la columna</legend>
-                                        <span class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                                            {{ count($column['screen_ids'] ?? []) }} seleccionadas
-                                        </span>
-                                    </div>
-
-                                    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                                        @foreach ($screens as $screen)
-                                            <label
-                                                wire:key="column-{{ $columnIndex }}-screen-{{ $screen['id'] }}"
-                                                class="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background/45 p-3.5 transition hover:border-primary/30 hover:bg-surface"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    value="{{ $screen['id'] }}"
-                                                    wire:model="columns.{{ $columnIndex }}.screen_ids"
-                                                    class="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30"
+                                            <div class="flex shrink-0 items-center gap-2">
+                                                <x-button type="button" variant="secondary" size="sm" wire:click="openEditColumnModal({{ $columnIndex }})">
+                                                    Editar
+                                                </x-button>
+                                                <button
+                                                    type="button"
+                                                    wire:click="removeColumn({{ $columnIndex }})"
+                                                    class="rounded-full px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/30"
                                                 >
-                                                <span class="min-w-0">
-                                                    <span class="block text-sm font-semibold leading-snug text-text">{{ $screen['title'] }}</span>
-                                                    <span class="mt-1 block text-xs text-text/50">
-                                                        {{ $screen['type_label'] }}
-                                                        @if ($screen['versions'] !== [])
-                                                            · v{{ implode(', v', $screen['versions']) }}
-                                                        @endif
-                                                        @if ($screen['is_current'])
-                                                            · Formulario actual
-                                                        @endif
-                                                    </span>
-                                                </span>
-                                            </label>
-                                        @endforeach
-                                    </div>
+                                                    Quitar
+                                                </button>
+                                            </div>
+                                        </div>
 
-                                    @error("columns.{$columnIndex}.screen_ids")
-                                        <p class="mt-2 text-sm text-danger">{{ $message }}</p>
-                                    @enderror
-                                    @error("columns.{$columnIndex}.screen_ids.*")
-                                        <p class="mt-2 text-sm text-danger">{{ $message }}</p>
-                                    @enderror
-                                </fieldset>
-                            </div>
-                        </div>
-                    </x-card>
-                @endforeach
+                                        <details class="mt-3 rounded-xl bg-background/55">
+                                            <summary class="cursor-pointer list-none px-3 py-2.5 text-sm font-medium text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                                                <span class="flex items-center justify-between gap-2">
+                                                    <span>Ver información que contiene</span>
+                                                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                        <path fill-rule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0l-4.25-4.25a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                                                    </svg>
+                                                </span>
+                                            </summary>
+                                            <div class="border-t border-border px-3 py-3">
+                                                <div class="flex flex-wrap gap-2">
+                                                    @foreach ($columnSources as $sourceLabel)
+                                                        <x-badge variant="neutral">{{ $sourceLabel }}</x-badge>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </div>
+                            </article>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <div class="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
@@ -250,7 +237,7 @@
             </span>
             <h3 class="mt-4 text-base font-semibold text-text">Este proyecto no tiene reportes</h3>
             <p class="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-text/60">
-                Crea el primer reporte, define sus columnas y selecciona las pantallas que aportarán cada dato.
+                Crea el primer reporte, define sus columnas y selecciona las fuentes que aportarán cada dato.
             </p>
             @if ($canCreate)
                 <div class="mt-5 flex justify-center">
@@ -371,15 +358,6 @@
                         <table class="min-w-max w-full border-collapse text-left text-sm">
                             <thead class="bg-background/80">
                                 <tr class="border-b border-border">
-                                    <th class="sticky left-0 z-10 min-w-40 bg-background px-4 py-3 font-semibold text-text">Fecha de captura</th>
-                                    <th class="min-w-36 px-4 py-3 font-semibold text-text">Trabajador</th>
-                                    <th class="min-w-32 px-4 py-3 font-semibold text-text">Cédula</th>
-                                    <th class="min-w-32 px-4 py-3 font-semibold text-text">Dispositivo</th>
-                                    <th class="min-w-36 px-4 py-3 font-semibold text-text">Usuario histórico</th>
-                                    <th class="min-w-28 px-4 py-3 font-semibold text-text">Versión de app</th>
-                                    <th class="min-w-24 px-4 py-3 font-semibold text-text">Versión</th>
-                                    <th class="min-w-36 px-4 py-3 font-semibold text-text">Coordenadas</th>
-                                    <th class="min-w-28 px-4 py-3 font-semibold text-text">Revisión</th>
                                     @foreach ($selectedReport->columns as $column)
                                         <th wire:key="report-heading-{{ $column->id }}" class="min-w-44 px-4 py-3 font-semibold text-text">
                                             {{ $column->label }}
@@ -390,21 +368,6 @@
                             <tbody class="divide-y divide-border">
                                 @foreach ($reportRows as $row)
                                     <tr wire:key="field-record-row-{{ $row['id'] }}" class="bg-surface transition hover:bg-background/40">
-                                        <td class="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-text">{{ $row['captured_at'] }}</td>
-                                        <td class="px-4 py-3 text-text/75">{{ $row['worker_name'] }}</td>
-                                        <td class="px-4 py-3 font-mono text-xs text-text/70">{{ $row['worker_document'] }}</td>
-                                        <td class="px-4 py-3 text-text/75">{{ $row['device'] }}</td>
-                                        <td class="px-4 py-3 text-text/75">{{ $row['historical_user'] }}</td>
-                                        <td class="px-4 py-3 text-text/75">{{ $row['app_version'] }}</td>
-                                        <td class="px-4 py-3 text-text/75">v{{ $row['version'] }}</td>
-                                        <td class="px-4 py-3 font-mono text-xs text-text/65">{{ $row['gps'] }}</td>
-                                        <td class="px-4 py-3">
-                                            @if ($row['needs_review'])
-                                                <x-badge variant="warning">Por revisar</x-badge>
-                                            @else
-                                                <x-badge variant="accent">Revisado</x-badge>
-                                            @endif
-                                        </td>
                                         @foreach ($row['columns'] as $columnIndex => $columnValue)
                                             <td wire:key="report-cell-{{ $row['id'] }}-{{ $columnIndex }}" class="max-w-80 whitespace-normal px-4 py-3 text-text/75">
                                                 {{ $columnValue !== '' ? $columnValue : '—' }}
@@ -422,5 +385,111 @@
                 </div>
             @endif
         </section>
+    @endif
+
+    @if ($editing)
+        <x-modal
+            name="field-report-column-modal"
+            :title="$editingColumnIndex !== null ? 'Editar columna' : 'Agregar columna'"
+            max-width="4xl"
+        >
+            <form wire:submit="saveColumn" class="space-y-6" novalidate>
+                <x-input
+                    name="columnLabel"
+                    label="Título de la columna"
+                    placeholder="Ej. Lotes"
+                    wire:model="columnLabel"
+                    required
+                />
+
+                <div class="space-y-6">
+                    <fieldset>
+                        <div class="mb-3">
+                            <legend class="text-sm font-semibold text-text">Datos del registro</legend>
+                            <p class="mt-1 text-xs leading-relaxed text-text/55">
+                                Incluye únicamente los datos generales que necesitas mostrar.
+                            </p>
+                        </div>
+
+                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            @foreach ($recordSources as $sourceId => $source)
+                                <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background/45 p-3.5 transition hover:border-primary/30 hover:bg-surface">
+                                    <input
+                                        type="checkbox"
+                                        value="{{ $sourceId }}"
+                                        wire:model="columnSourceIds"
+                                        class="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30"
+                                    >
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-semibold leading-snug text-text">{{ $source['label'] }}</span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-text/50">{{ $source['description'] }}</span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+
+                    <fieldset>
+                        <div class="mb-3">
+                            <legend class="text-sm font-semibold text-text">Pantallas del formulario</legend>
+                            <p class="mt-1 text-xs leading-relaxed text-text/55">
+                                Una columna puede consolidar varias respuestas. Se conservarán los valores de la versión exacta del registro.
+                            </p>
+                        </div>
+
+                        @if ($screens === [])
+                            <x-alert variant="warning" title="No hay pantallas disponibles">
+                                El proyecto todavía no tiene preguntas configuradas o publicadas para seleccionar.
+                            </x-alert>
+                        @else
+                            <div class="grid max-h-[45vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                                @foreach ($screens as $screen)
+                                    <label
+                                        wire:key="modal-column-screen-{{ $screen['id'] }}"
+                                        class="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background/45 p-3.5 transition hover:border-primary/30 hover:bg-surface"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            value="{{ $screen['id'] }}"
+                                            wire:model="columnSourceIds"
+                                            class="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary focus:ring-2 focus:ring-primary/30"
+                                        >
+                                        <span class="min-w-0">
+                                            <span class="block text-sm font-semibold leading-snug text-text">{{ $screen['title'] }}</span>
+                                            <span class="mt-1 block text-xs text-text/50">
+                                                {{ $screen['type_label'] }}
+                                                @if ($screen['versions'] !== [])
+                                                    · v{{ implode(', v', $screen['versions']) }}
+                                                @endif
+                                                @if ($screen['is_current'])
+                                                    · Formulario actual
+                                                @endif
+                                            </span>
+                                        </span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </fieldset>
+
+                    @error('columnSourceIds')
+                        <p class="text-sm text-danger">{{ $message }}</p>
+                    @enderror
+                    @error('columnSourceIds.*')
+                        <p class="text-sm text-danger">{{ $message }}</p>
+                    @enderror
+                </div>
+            </form>
+
+            <x-slot:footer>
+                <x-button type="button" variant="secondary" wire:click="closeColumnModal">
+                    Cancelar
+                </x-button>
+                <x-button type="button" wire:click="saveColumn" wire:loading.attr="disabled" wire:target="saveColumn">
+                    <span wire:loading.remove wire:target="saveColumn">Guardar columna</span>
+                    <span wire:loading wire:target="saveColumn">Guardando...</span>
+                </x-button>
+            </x-slot:footer>
+        </x-modal>
     @endif
 </div>

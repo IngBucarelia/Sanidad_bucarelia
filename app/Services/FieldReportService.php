@@ -9,6 +9,60 @@ use App\Models\Record;
 
 class FieldReportService
 {
+    /**
+     * @var array<string, array{label: string, description: string}>
+     */
+    public const RECORD_SOURCES = [
+        'record:captured_at' => [
+            'label' => 'Fecha de captura',
+            'description' => 'Fecha y hora en que se capturó el registro.',
+        ],
+        'record:synced_at' => [
+            'label' => 'Fecha de sincronización',
+            'description' => 'Fecha y hora en que llegó el registro al sistema.',
+        ],
+        'record:worker_name' => [
+            'label' => 'Trabajador',
+            'description' => 'Nombre confirmado del trabajador.',
+        ],
+        'record:worker_document' => [
+            'label' => 'Cédula del trabajador',
+            'description' => 'Documento del trabajador asociado al registro.',
+        ],
+        'record:device' => [
+            'label' => 'Dispositivo',
+            'description' => 'Celular que envió el registro.',
+        ],
+        'record:historical_user' => [
+            'label' => 'Usuario histórico',
+            'description' => 'Usuario asociado al registro, cuando existe.',
+        ],
+        'record:app_version' => [
+            'label' => 'Versión de la app',
+            'description' => 'Versión de la aplicación usada en el celular.',
+        ],
+        'record:form_version' => [
+            'label' => 'Versión del formulario',
+            'description' => 'Versión publicada que se usó al capturar.',
+        ],
+        'record:coordinates' => [
+            'label' => 'Coordenadas',
+            'description' => 'Latitud y longitud capturadas.',
+        ],
+        'record:gps_accuracy' => [
+            'label' => 'Precisión GPS',
+            'description' => 'Precisión reportada por el dispositivo en metros.',
+        ],
+        'record:gps_status' => [
+            'label' => 'Estado GPS',
+            'description' => 'Estado de la ubicación capturada.',
+        ],
+        'record:needs_review' => [
+            'label' => 'Revisión',
+            'description' => 'Indica si el registro necesita revisión.',
+        ],
+    ];
+
     public function __construct(private readonly ProjectRecordQueryService $recordService) {}
 
     /**
@@ -70,14 +124,31 @@ class FieldReportService
     }
 
     /**
-     * @return array{id: int, captured_at: string, synced_at: string, worker_name: string, worker_document: string, device: string, historical_user: string, app_version: string, version: int, needs_review: bool, gps: string, columns: list<string>}
+     * @return array{id: int, columns: list<string>}
      */
     public function formatRecord(Record $record, FieldReport $report): array
     {
-        $answersByScreen = [];
+        $valuesBySource = [
+            'record:captured_at' => $record->captured_at?->format('d/m/Y H:i') ?? '',
+            'record:synced_at' => $record->synced_at?->format('d/m/Y H:i') ?? '',
+            'record:worker_name' => $record->worker_name ?? '',
+            'record:worker_document' => $record->worker_document ?? '',
+            'record:device' => $record->device?->name ?? '',
+            'record:historical_user' => $record->user?->name ?? '',
+            'record:app_version' => $record->app_version ?? '',
+            'record:form_version' => 'v'.(int) $record->version_number,
+            'record:coordinates' => $this->formatCoordinates($record),
+            'record:gps_accuracy' => $record->gps_accuracy !== null ? '±'.(int) $record->gps_accuracy.' m' : '',
+            'record:gps_status' => match ($record->gps_flag) {
+                'ok' => 'OK',
+                'low_accuracy' => 'Precisión baja',
+                default => 'Sin GPS',
+            },
+            'record:needs_review' => $record->needs_review ? 'Sí' : 'No',
+        ];
 
         foreach ($this->recordService->formatReadableAnswers($record) as $answer) {
-            $answersByScreen[(string) $answer['screen_id']] = $answer['value'];
+            $valuesBySource[(string) $answer['screen_id']] = $answer['value'];
         }
 
         $columnValues = [];
@@ -85,8 +156,8 @@ class FieldReportService
         foreach ($report->columns as $column) {
             $values = [];
 
-            foreach ($column->screen_ids as $screenId) {
-                $value = $answersByScreen[(string) $screenId] ?? '';
+            foreach ($column->screen_ids as $sourceKey) {
+                $value = $valuesBySource[(string) $sourceKey] ?? '';
 
                 if ($value !== '' && $value !== '—' && ! in_array($value, $values, true)) {
                     $values[] = $value;
@@ -96,25 +167,8 @@ class FieldReportService
             $columnValues[] = implode(' / ', $values);
         }
 
-        $coordinates = [];
-
-        if ($record->gps_latitude !== null && $record->gps_longitude !== null) {
-            $coordinates[] = number_format((float) $record->gps_latitude, 7, '.', '');
-            $coordinates[] = number_format((float) $record->gps_longitude, 7, '.', '');
-        }
-
         return [
             'id' => (int) $record->id,
-            'captured_at' => $record->captured_at?->format('d/m/Y H:i') ?? '—',
-            'synced_at' => $record->synced_at?->format('d/m/Y H:i') ?? '—',
-            'worker_name' => $record->worker_name ?: '—',
-            'worker_document' => $record->worker_document ?: '—',
-            'device' => $record->device?->name ?? '—',
-            'historical_user' => $record->user?->name ?? '—',
-            'app_version' => $record->app_version ?: '—',
-            'version' => (int) $record->version_number,
-            'needs_review' => (bool) $record->needs_review,
-            'gps' => implode(', ', $coordinates) ?: '—',
             'columns' => $columnValues,
         ];
     }
@@ -170,5 +224,16 @@ class FieldReportService
             $screens[$key]['versions'][] = $version;
             sort($screens[$key]['versions']);
         }
+    }
+
+    private function formatCoordinates(Record $record): string
+    {
+        if ($record->gps_latitude === null || $record->gps_longitude === null) {
+            return '';
+        }
+
+        return number_format((float) $record->gps_latitude, 7, '.', '')
+            .', '
+            .number_format((float) $record->gps_longitude, 7, '.', '');
     }
 }
