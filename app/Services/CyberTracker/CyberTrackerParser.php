@@ -786,7 +786,7 @@ class CyberTrackerParser
     private function findControls(DOMElement $screenNode): array
     {
         $controls = [];
-        $this->collectControls($screenNode, $controls, true);
+        $this->collectControls($screenNode, $controls);
 
         return $controls;
     }
@@ -794,7 +794,7 @@ class CyberTrackerParser
     /**
      * @param  list<DOMElement>  $controls
      */
-    private function collectControls(DOMElement $node, array &$controls, bool $isRoot = false): void
+    private function collectControls(DOMElement $node, array &$controls): void
     {
         foreach ($node->childNodes as $child) {
             if (! $child instanceof DOMElement) {
@@ -802,7 +802,7 @@ class CyberTrackerParser
             }
 
             // Never descend into a nested TctScreen definition.
-            if (! $isRoot && strcasecmp($this->readNodeValue($child, 'DataClass'), 'TctScreen') === 0) {
+            if (strcasecmp($this->readNodeValue($child, 'DataClass'), 'TctScreen') === 0) {
                 continue;
             }
 
@@ -810,7 +810,7 @@ class CyberTrackerParser
                 $controls[] = $child;
             }
 
-            $this->collectControls($child, $controls, false);
+            $this->collectControls($child, $controls);
         }
     }
 
