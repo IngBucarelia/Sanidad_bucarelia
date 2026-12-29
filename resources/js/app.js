@@ -580,9 +580,9 @@ const registerProjectRecordsMap = (Alpine) => {
 
         updatePoints(points) {
             const safePoints = Array.isArray(points) ? points : [];
-            this.pointCount = safePoints.length;
 
             if (! this.map || ! this.cluster) {
+                this.pointCount = safePoints.length;
                 return;
             }
 
@@ -590,18 +590,30 @@ const registerProjectRecordsMap = (Alpine) => {
             const bounds = [];
 
             safePoints.forEach((point) => {
-                if (typeof point.lat !== 'number' || typeof point.lng !== 'number') {
+                const latitude = Number(point.lat);
+                const longitude = Number(point.lng);
+
+                if (
+                    ! Number.isFinite(latitude)
+                    || ! Number.isFinite(longitude)
+                    || latitude < -90
+                    || latitude > 90
+                    || longitude < -180
+                    || longitude > 180
+                ) {
                     return;
                 }
 
                 const markerColor = point.flag === 'ok' ? '#1F5C33' : '#F59E0B';
-                const marker = L.circleMarker([point.lat, point.lng], {
-                    radius: 8,
-                    fillColor: markerColor,
-                    color: '#FFFFFF',
-                    weight: 2,
-                    opacity: 1,
-                    fillOpacity: 0.92,
+                const marker = L.marker([latitude, longitude], {
+                    icon: L.divIcon({
+                        className: 'project-record-map-marker',
+                        html: `<span style="display:block;width:28px;height:28px;border:3px solid #fff;border-radius:50% 50% 50% 0;background:${markerColor};box-shadow:0 2px 8px rgba(0,0,0,.35);transform:rotate(-45deg)"><span style="display:block;width:8px;height:8px;margin:7px;border-radius:9999px;background:#fff"></span></span>`,
+                        iconSize: [28, 28],
+                        iconAnchor: [14, 28],
+                        popupAnchor: [0, -26],
+                    }),
+                    zIndexOffset: 500,
                 });
 
                 const safeCollector = String(point.collector || '').replace(/[&<>"']/g, (c) => ({
@@ -616,6 +628,7 @@ const registerProjectRecordsMap = (Alpine) => {
                         <strong style="color:#10261A;font-size:13px">${safeCollector}</strong><br/>
                         <span style="color:#4b5563;font-size:12px">${point.date || ''} · v${point.version ?? ''}</span><br/>
                         <span style="color:#4b5563;font-size:12px">GPS: ${accLabel} · Fotos: ${point.photos ?? 0}</span><br/>
+                        <span style="color:#4b5563;font-family:ui-monospace,monospace;font-size:11px">${latitude.toFixed(6)}, ${longitude.toFixed(6)}</span><br/>
                         <button
                             type="button"
                             onclick="window.dispatchEvent(new CustomEvent('open-record-detail-from-map', { detail: { id: ${Number(point.id)} } }))"
@@ -627,10 +640,14 @@ const registerProjectRecordsMap = (Alpine) => {
                 `);
 
                 this.cluster.addLayer(marker);
-                bounds.push([point.lat, point.lng]);
+                bounds.push([latitude, longitude]);
             });
 
-            if (bounds.length > 0) {
+            this.pointCount = bounds.length;
+
+            if (bounds.length === 1) {
+                this.map.setView(bounds[0], 16, { animate: true });
+            } else if (bounds.length > 1) {
                 this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
             }
 

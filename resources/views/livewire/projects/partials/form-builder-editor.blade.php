@@ -581,7 +581,7 @@
                             wire:model.live="saveButtons.{{ $buttonIndex }}.target_screen_id"
                             class="mt-1 block w-full rounded-2xl border border-border bg-surface px-3.5 py-2 text-sm text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
-                            <option value="">Terminar</option>
+                            <option value="">Terminar y volver a proyectos</option>
                             @foreach ($targetScreenOptions as $targetId => $targetTitle)
                                 <option value="{{ $targetId }}">{{ $targetTitle }}</option>
                             @endforeach

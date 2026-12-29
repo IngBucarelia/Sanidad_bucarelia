@@ -126,6 +126,8 @@ class DataTab extends Component
         $mapPoints = (clone $query)
             ->whereNotNull('gps_latitude')
             ->whereNotNull('gps_longitude')
+            ->whereBetween('gps_latitude', [-90, 90])
+            ->whereBetween('gps_longitude', [-180, 180])
             ->limit(1500)
             ->get()
             ->map(fn (Record $r): array => [

@@ -212,6 +212,7 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
     try {
         const swResult = await checkForCodeUpdate();
         let formsUpdated = 0;
+        let formsSyncFailed = false;
 
         if (connections.value.length > 0) {
             const syncResult = await syncAllProjects(connections.value, {
@@ -225,8 +226,8 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
             lastUpdatedAt.value = syncResult.lastUpdatedAt;
             await refreshLocalState();
             if (manual && syncResult.errors.length > 0) {
+                formsSyncFailed = true;
                 showToast(syncResult.errors[0].message, syncResult.errors[0].status === 403 ? 'warning' : 'danger');
-                return;
             }
         } else {
             const now = new Date().toISOString();
@@ -243,11 +244,13 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
                 );
             } else if (manual) {
                 showToast('Nueva versión encontrada. Aplicando actualización...', 'success');
-                applyPendingUpdate();
+                if (!applyPendingUpdate()) {
+                    showToast('La nueva versión no está lista todavía. Pulsa «Aplicar ahora».', 'warning');
+                }
             } else {
                 showToast('Hay una nueva versión de la app disponible.', 'info');
             }
-        } else if (manual) {
+        } else if (manual && !formsSyncFailed) {
             const msg =
                 formsUpdated > 0
                     ? `Actualizado: ${formsUpdated} formulario(s) descargado(s).`

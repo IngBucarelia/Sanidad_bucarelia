@@ -233,6 +233,12 @@
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3.5">
                                     <x-badge :variant="$gpsVariant">{{ $gpsText }}</x-badge>
+                                    @if ($hasGpsCoordinates)
+                                        <span class="mt-1 block font-mono text-[10px] text-text/50">
+                                            {{ number_format($record->gps_latitude, 6) }},
+                                            {{ number_format($record->gps_longitude, 6) }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3.5 text-text/75">
                                     {{ $record->photos_count }}

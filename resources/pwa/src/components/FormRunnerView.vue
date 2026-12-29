@@ -719,6 +719,10 @@ async function finalizeSave({ allowBadGps = false, button = null } = {}) {
 
         emit('record-saved');
         pendingSaveButton.value = null;
+
+        if (!actionButton?.target_screen_id) {
+            emit('close');
+        }
     } finally {
         savingRecord.value = false;
     }

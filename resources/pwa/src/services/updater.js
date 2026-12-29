@@ -33,6 +33,39 @@ function markWaitingWorker(worker) {
     }
 }
 
+function waitForInstallation(worker) {
+    if (!worker) {
+        return Promise.resolve(null);
+    }
+
+    if (worker.state === 'installed' || worker.state === 'activated') {
+        return Promise.resolve(worker);
+    }
+
+    if (worker.state === 'redundant') {
+        return Promise.resolve(null);
+    }
+
+    return new Promise((resolve) => {
+        const timeout = window.setTimeout(() => finish(null), 30000);
+        const onStateChange = () => {
+            if (worker.state === 'installed' || worker.state === 'activated') {
+                finish(worker);
+            } else if (worker.state === 'redundant') {
+                finish(null);
+            }
+        };
+        const finish = (result) => {
+            window.clearTimeout(timeout);
+            worker.removeEventListener('statechange', onStateChange);
+            resolve(result);
+        };
+
+        worker.addEventListener('statechange', onStateChange);
+        onStateChange();
+    });
+}
+
 export async function registerPwaServiceWorker() {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
         return null;
@@ -86,16 +119,27 @@ export async function registerPwaServiceWorker() {
 
 export async function checkForCodeUpdate() {
     if (!registration) {
+        registration = await registerPwaServiceWorker();
+    }
+
+    if (!registration) {
         return { supported: 'serviceWorker' in navigator, foundUpdate: false };
     }
 
     checkingSwUpdate.value = true;
+    let updateWorker = null;
+    const onUpdateFound = () => {
+        updateWorker = registration.installing || registration.waiting;
+    };
 
     try {
+        registration.addEventListener('updatefound', onUpdateFound);
         await registration.update();
+        updateWorker = updateWorker || registration.waiting || registration.installing;
 
-        if (registration.waiting) {
-            markWaitingWorker(registration.waiting);
+        const installedWorker = await waitForInstallation(updateWorker);
+        if (installedWorker) {
+            markWaitingWorker(installedWorker);
             return { supported: true, foundUpdate: true };
         }
 
@@ -103,6 +147,7 @@ export async function checkForCodeUpdate() {
     } catch {
         return { supported: true, foundUpdate: false };
     } finally {
+        registration.removeEventListener('updatefound', onUpdateFound);
         checkingSwUpdate.value = false;
     }
 }
@@ -111,7 +156,9 @@ export async function checkForCodeUpdate() {
  * Safely activate a waiting Service Worker and reload ONLY if no record is being filled.
  */
 export function applyPendingUpdate() {
-    if (!waitingWorker) {
+    const worker = waitingWorker || registration?.waiting;
+
+    if (!worker) {
         return false;
     }
 
@@ -121,7 +168,7 @@ export function applyPendingUpdate() {
     }
 
     reloadRequestedByApp = true;
-    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    worker.postMessage({ type: 'SKIP_WAITING' });
 
     return true;
 }

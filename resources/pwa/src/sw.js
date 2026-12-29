@@ -4,7 +4,8 @@ import { registerRoute } from 'workbox-routing';
 import { NetworkFirst } from 'workbox-strategies';
 
 const APP_PATH = '__PWA_APP_PATH__';
-const SHELL_CACHE_NAME = 'bucarelia-pwa-shell-v1';
+const SHELL_CACHE_NAME = 'bucarelia-pwa-shell-v2';
+const SHELL_CACHE_PREFIX = 'bucarelia-pwa-shell-';
 
 // Do NOT call self.skipWaiting() automatically during install!
 // The app explicitly sends { type: 'SKIP_WAITING' } only when the user is NOT filling a record.
@@ -14,8 +15,18 @@ self.addEventListener('message', (event) => {
     }
 });
 
-self.addEventListener('activate', () => {
-    clientsClaim();
+self.addEventListener('activate', (event) => {
+    event.waitUntil((async () => {
+        const cacheNames = await caches.keys();
+
+        await Promise.all(
+            cacheNames
+                .filter((name) => name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL_CACHE_NAME)
+                .map((name) => caches.delete(name))
+        );
+
+        await clientsClaim();
+    })());
 });
 
 cleanupOutdatedCaches();
