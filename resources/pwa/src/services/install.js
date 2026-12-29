@@ -68,13 +68,7 @@ export function initInstallPrompt() {
 export function useInstallPrompt() {
     initInstallPrompt();
 
-    const canShowInstallButton = computed(() => {
-        if (isInstalled.value) {
-            return false;
-        }
-
-        return Boolean(deferredPrompt.value) || isIos.value;
-    });
+    const canShowInstallButton = computed(() => ! isInstalled.value);
 
     async function promptAndroidInstall() {
         if (!deferredPrompt.value) {

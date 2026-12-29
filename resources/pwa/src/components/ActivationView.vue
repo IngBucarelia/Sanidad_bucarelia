@@ -193,13 +193,16 @@ onBeforeUnmount(() => {
                     Volver a los proyectos
                 </button>
                 <div
-                    v-if="isIos && !isInstalled"
+                    v-if="!isInstalled"
                     role="status"
                     class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text"
                 >
-                    En iPhone o iPad instala primero la app y entra desde el icono de la pantalla de inicio.
+                    Instala primero la aplicación para abrirla desde el icono del celular.
+                    <span v-if="isIos" class="block text-xs text-text/65">
+                        En iPhone, debes completar este paso antes de activar el proyecto.
+                    </span>
                     <button type="button" class="mt-2 font-bold text-primary underline" @click="emit('install')">
-                        Ver cómo instalar
+                        Instalar aplicación
                     </button>
                 </div>
 

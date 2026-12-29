@@ -1,6 +1,13 @@
 <script setup>
 import { ref } from 'vue';
 
+defineProps({
+    isIos: {
+        type: Boolean,
+        default: false,
+    },
+});
+
 const dialogRef = ref(null);
 
 function open() {
@@ -44,7 +51,7 @@ defineExpose({ open, close });
 <template>
     <dialog
         ref="dialogRef"
-        aria-labelledby="ios-install-title"
+        aria-labelledby="install-app-title"
         closedby="any"
         class="m-auto w-[min(92vw,26rem)] rounded-3xl border border-border bg-surface p-0 text-text shadow-soft"
         @close="onDialogClose"
@@ -54,10 +61,10 @@ defineExpose({ open, close });
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                        Instalar en iPhone o iPad
+                        {{ isIos ? 'Instalar en iPhone o iPad' : 'Instalar en Android' }}
                     </p>
-                    <h1 id="ios-install-title" class="mt-1 text-lg font-bold tracking-tight text-text">
-                        Descargar app
+                    <h1 id="install-app-title" class="mt-1 text-lg font-bold tracking-tight text-text">
+                        Instalar aplicación
                     </h1>
                 </div>
 
@@ -75,11 +82,14 @@ defineExpose({ open, close });
                 </button>
             </div>
 
-            <p class="mt-3 text-sm leading-relaxed text-text/75">
+            <p v-if="isIos" class="mt-3 text-sm leading-relaxed text-text/75">
                 Para instalar esta aplicación en la pantalla de inicio de tu iPhone:
             </p>
+            <p v-else class="mt-3 text-sm leading-relaxed text-text/75">
+                Si tu navegador no mostró el aviso de instalación, puedes instalarla desde el menú de Chrome:
+            </p>
 
-            <ol class="mt-4 space-y-3">
+            <ol v-if="isIos" class="mt-4 space-y-3">
                 <li class="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-3.5">
                     <span
                         class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
@@ -109,6 +119,31 @@ defineExpose({ open, close });
                     </div>
                 </li>
             </ol>
+            <ol v-else class="mt-4 space-y-3">
+                <li class="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-3.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
+                        1
+                    </span>
+                    <div class="text-sm leading-snug">
+                        <p class="font-semibold text-text">Abre el menú del navegador</p>
+                        <p class="mt-0.5 text-xs text-text/65">Toca los tres puntos ubicados en la esquina de Chrome.</p>
+                    </div>
+                </li>
+                <li class="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-3.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
+                        2
+                    </span>
+                    <div class="text-sm leading-snug">
+                        <p class="font-semibold text-text">Elige «Instalar aplicación»</p>
+                        <p class="mt-0.5 text-xs text-text/65">
+                            También puede aparecer como «Agregar a pantalla principal». Confirma la instalación.
+                        </p>
+                    </div>
+                </li>
+            </ol>
+            <p class="mt-4 text-xs leading-relaxed text-text/60">
+                Después podrás abrir Sanidad Bucarelia desde el icono del celular, sin escribir nuevamente la dirección.
+            </p>
 
             <form method="dialog" class="mt-6">
                 <button

@@ -35,7 +35,7 @@ class PwaController extends Controller
         ];
 
         $html = File::get($indexPath);
-        $html = preg_replace('/<link\s+rel="manifest"\s+href="[^"]*\/build\/pwa\/manifest\.webmanifest"\s*\/?>\s*/i', '', $html) ?? $html;
+        $html = preg_replace('/<link\s+rel="manifest"\s+href="[^"]*manifest\.webmanifest"\s*\/?>\s*/i', '', $html) ?? $html;
 
         if ($basePath !== '') {
             $html = str_replace(
@@ -46,11 +46,13 @@ class PwaController extends Controller
         }
 
         $configJson = json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
+        $manifestLink = '<link rel="manifest" href="'.e($appPath).'/manifest.webmanifest">';
         $configScript = '<script>window.__PWA_CONFIG__='.$configJson.';</script>';
+        $headContent = $manifestLink."\n".$configScript."\n";
 
         $html = str_contains($html, '</head>')
-            ? str_replace('</head>', $configScript."\n</head>", $html)
-            : $configScript.$html;
+            ? str_replace('</head>', $headContent.'</head>', $html)
+            : $headContent.$html;
 
         return response($html, 200, [
             'Content-Type' => 'text/html; charset=utf-8',

@@ -16,12 +16,14 @@ const registerProjectActivationQr = (Alpine) => {
     window.__projectActivationQrRegistered = true;
 
     Alpine.data('projectActivationQr', (url) => ({
+        url,
         error: '',
 
-        async init() {
+        async render() {
+            await this.$nextTick();
+
             try {
-                await this.$nextTick();
-                await QRCode.toCanvas(this.$refs.canvas, url, {
+                await QRCode.toCanvas(this.$refs.canvas, this.url, {
                     width: 260,
                     margin: 2,
                     color: {
@@ -32,6 +34,10 @@ const registerProjectActivationQr = (Alpine) => {
             } catch {
                 this.error = 'No se pudo generar el QR. Usa el código escrito.';
             }
+        },
+
+        init() {
+            this.render();
         },
     }));
 };

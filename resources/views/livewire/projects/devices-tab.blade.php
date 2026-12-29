@@ -100,6 +100,7 @@
         @if ($activationId !== null)
             <div
                 x-data="projectActivationQr(@js($activationUrl))"
+                x-on:open-modal.window="if ($event.detail === 'device-activation-modal' || $event.detail?.[0] === 'device-activation-modal') render()"
                 class="space-y-5 text-center"
             >
                 <p class="text-sm leading-relaxed text-text/65">
@@ -110,6 +111,21 @@
                 </div>
                 <div class="mx-auto flex w-fit rounded-3xl border border-border bg-white p-3">
                     <canvas x-ref="canvas" aria-label="Código QR de activación"></canvas>
+                </div>
+                <div class="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-left">
+                    <p class="text-sm font-semibold text-text">Si el celular todavía no tiene la app</p>
+                    <ol class="mt-2 space-y-2 text-xs leading-relaxed text-text/65">
+                        <li>
+                            1. Abre
+                            <a href="{{ route('pwa.index') }}" class="font-semibold text-primary underline" target="_blank" rel="noopener">
+                                {{ route('pwa.index') }}
+                            </a>
+                            en Chrome o Safari.
+                        </li>
+                        <li>2. Android: menú del navegador → «Instalar aplicación» o «Agregar a pantalla principal».</li>
+                        <li>3. iPhone: Safari → Compartir → «Agregar a pantalla de inicio».</li>
+                        <li>4. Abre la app instalada y escribe el código que aparece arriba.</li>
+                    </ol>
                 </div>
                 <p class="text-xs leading-relaxed text-text/55">
                     Vence el {{ \Illuminate\Support\Carbon::parse($activationExpiresAt)->locale('es')->translatedFormat('d M Y, H:i') }}.
