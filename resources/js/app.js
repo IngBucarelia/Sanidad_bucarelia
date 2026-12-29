@@ -2,7 +2,7 @@ import './bootstrap';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
-import 'leaflet.markercluster';
+import { MarkerClusterGroup } from 'leaflet.markercluster';
 import { analyzeFormFlow, createFormFlow } from './form-flow';
 import QRCode from 'qrcode';
 
@@ -617,11 +617,11 @@ const registerProjectRecordsMap = (Alpine) => {
             const locations = new Set(
                 validPoints.map(({ latitude, longitude }) => `${latitude.toFixed(6)},${longitude.toFixed(6)}`),
             );
-            const useCluster = validPoints.length > 1 && typeof L.markerClusterGroup === 'function';
+            const useCluster = validPoints.length > 1;
             const bounds = [];
 
             if (useCluster) {
-                this.cluster = L.markerClusterGroup({
+                this.cluster = new MarkerClusterGroup({
                     showCoverageOnHover: false,
                     zoomToBoundsOnClick: false,
                     spiderfyOnEveryZoom: true,
