@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createFormFlow } from '@shared/form-flow';
 import { saveLocalRecord } from '../db';
 import {
@@ -129,6 +129,8 @@ let stopGps = null;
 
 // Native modal dialog for GPS warning before final save
 const gpsDialogRef = ref(null);
+const choiceNumberDialogRef = ref(null);
+const choiceNumberInputRef = ref(null);
 const fileInputRef = ref(null);
 
 // Object URLs for option images & captured photos — revoked on unmount.
@@ -185,6 +187,7 @@ function getCapturedPhotoUrl(photo) {
 }
 
 function syncFromRunner() {
+    closeChoiceNumberDialog();
     currentScreen.value = runner.getCurrentScreen();
     answers.value = clonePlain(runner.answers);
     ensureQuantityAnswers();
@@ -271,6 +274,18 @@ const numberHint = computed(() => {
     if (hasMax) return `Máximo ${screen.max}`;
 
     return '';
+});
+
+const choiceOptionLabel = computed(() => {
+    const screen = currentScreen.value;
+    if (!screen) return 'la opción elegida';
+
+    const answer = answers.value[screen.id];
+    const selectedKey = answer && typeof answer === 'object' && !Array.isArray(answer)
+        ? String(answer.option ?? '')
+        : '';
+
+    return screen.options?.find((option) => String(option.key) === selectedKey)?.label || 'la opción elegida';
 });
 
 const currentScreenPhotos = computed(() => {
@@ -462,6 +477,32 @@ function chooseSingle(key) {
 
     validationError.value = '';
     scheduleDraftSave();
+
+    if (currentScreen.value.type === 'single_choice_with_number') {
+        openChoiceNumberDialog();
+    }
+}
+
+async function openChoiceNumberDialog() {
+    if (!choiceNumberDialogRef.value || choiceNumberDialogRef.value.open) {
+        return;
+    }
+
+    choiceNumberDialogRef.value.showModal();
+    await nextTick();
+    choiceNumberInputRef.value?.focus();
+}
+
+function closeChoiceNumberDialog() {
+    if (choiceNumberDialogRef.value?.open) {
+        choiceNumberDialogRef.value.close();
+    }
+}
+
+function onChoiceNumberDialogClose() {
+    if (choiceNumberDialogRef.value) {
+        choiceNumberDialogRef.value.returnValue = '';
+    }
 }
 
 function choiceNumberValue() {
@@ -624,47 +665,13 @@ function validateCurrent() {
     }
 
     if (screen.type === 'single_choice_with_number') {
-        const answer = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-        const option = String(answer.option ?? '').trim();
-        const rawNumber = String(answer.value ?? '').trim();
-
-        if (screen.is_required && option === '') {
-            validationError.value = 'Elige una opción para continuar.';
+        if (!validateChoiceNumberAnswer()) {
+            const answer = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+            if (String(answer.option ?? '').trim() !== '') {
+                openChoiceNumberDialog();
+            }
             return false;
         }
-
-        if (option === '') {
-            return true;
-        }
-
-        if (rawNumber === '') {
-            validationError.value = 'Escribe el valor correspondiente a la opción elegida.';
-            return false;
-        }
-
-        const number = Number(rawNumber);
-        if (!Number.isFinite(number)) {
-            validationError.value = 'Escribe un número válido.';
-            return false;
-        }
-
-        if (screen.min !== null && screen.min !== undefined && String(screen.min) !== '' && number < Number(screen.min)) {
-            validationError.value = `El número debe ser mayor o igual a ${screen.min}.`;
-            return false;
-        }
-
-        if (screen.max !== null && screen.max !== undefined && String(screen.max) !== '' && number > Number(screen.max)) {
-            validationError.value = `El número debe ser menor o igual a ${screen.max}.`;
-            return false;
-        }
-
-        answers.value = {
-            ...answers.value,
-            [screen.id]: {
-                option,
-                value: number,
-            },
-        };
         return true;
     }
 
@@ -762,6 +769,63 @@ function validateCurrent() {
     }
 
     return true;
+}
+
+function validateChoiceNumberAnswer() {
+    const screen = currentScreen.value;
+    if (!screen || screen.type !== 'single_choice_with_number') {
+        return false;
+    }
+
+    const value = answers.value[screen.id];
+    const answer = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const option = String(answer.option ?? '').trim();
+    const rawNumber = String(answer.value ?? '').trim();
+
+    if (screen.is_required && option === '') {
+        validationError.value = 'Elige una opción para continuar.';
+        return false;
+    }
+
+    if (option === '') {
+        return true;
+    }
+
+    if (rawNumber === '') {
+        validationError.value = 'Escribe el valor correspondiente a la opción elegida.';
+        return false;
+    }
+
+    const number = Number(rawNumber);
+    if (!Number.isFinite(number)) {
+        validationError.value = 'Escribe un número válido.';
+        return false;
+    }
+
+    if (screen.min !== null && screen.min !== undefined && String(screen.min) !== '' && number < Number(screen.min)) {
+        validationError.value = `El número debe ser mayor o igual a ${screen.min}.`;
+        return false;
+    }
+
+    if (screen.max !== null && screen.max !== undefined && String(screen.max) !== '' && number > Number(screen.max)) {
+        validationError.value = `El número debe ser menor o igual a ${screen.max}.`;
+        return false;
+    }
+
+    answers.value = {
+        ...answers.value,
+        [screen.id]: {
+            option,
+            value: number,
+        },
+    };
+    return true;
+}
+
+function confirmChoiceNumber() {
+    if (validateChoiceNumberAnswer()) {
+        closeChoiceNumberDialog();
+    }
 }
 
 async function finalizeSave({ allowBadGps = false, button = null } = {}) {
@@ -1246,7 +1310,14 @@ onBeforeUnmount(() => {
                             </span>
 
                             <span v-if="showOptionLabel(option)" class="min-w-0 flex-1 text-base font-bold leading-snug">
-                                {{ option.label }}
+                                <span>{{ option.label }}</span>
+                                <span
+                                    v-if="currentScreen.type === 'single_choice_with_number' && isChosen(option.key)"
+                                    class="mt-1 block text-xs font-semibold"
+                                    :class="choiceNumberValue() === '' ? 'text-danger' : 'text-primary'"
+                                >
+                                    {{ choiceNumberValue() === '' ? 'Toca para agregar el valor' : `Valor: ${choiceNumberValue()}` }}
+                                </span>
                             </span>
 
                             <span
@@ -1263,32 +1334,6 @@ onBeforeUnmount(() => {
                             </span>
                         </button>
 
-                        <div
-                            v-if="currentScreen.type === 'single_choice_with_number' && isChosen(answers[currentScreen.id]?.option)"
-                            class="col-span-full rounded-2xl border-2 border-primary/20 bg-primary/5 p-4"
-                        >
-                            <label
-                                :for="`choice-number-${currentScreen.id}`"
-                                class="block text-sm font-bold text-text"
-                            >
-                                Valor de la opción elegida
-                            </label>
-                            <input
-                                :id="`choice-number-${currentScreen.id}`"
-                                :value="choiceNumberValue()"
-                                type="number"
-                                step="any"
-                                inputmode="decimal"
-                                :min="currentScreen.min ?? undefined"
-                                :max="currentScreen.max ?? undefined"
-                                class="mt-2 min-h-[60px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-4 text-xl font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
-                                placeholder="Escribe el valor"
-                                @input="setChoiceNumber($event.target.value)"
-                            />
-                            <p v-if="numberHint" class="mt-2 text-sm font-medium text-text/65">
-                                {{ numberHint }}
-                            </p>
-                        </div>
                     </div>
 
                     <!-- List with quantities -->
@@ -1538,6 +1583,67 @@ onBeforeUnmount(() => {
                 </button>
             </div>
         </div>
+
+        <dialog
+            ref="choiceNumberDialogRef"
+            aria-labelledby="choice-number-dialog-title"
+            class="m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto rounded-3xl border-2 border-primary bg-surface p-6 text-text shadow-soft"
+            @close="onChoiceNumberDialogClose"
+        >
+            <p class="text-xs font-bold uppercase tracking-[0.12em] text-primary">Opción seleccionada</p>
+            <h1 id="choice-number-dialog-title" class="mt-1 break-words text-xl font-bold text-text">
+                {{ choiceOptionLabel }}
+            </h1>
+
+            <label
+                :for="`choice-number-${currentScreen?.id ?? 'selected'}`"
+                class="mt-5 block text-sm font-bold text-text"
+            >
+                Valor de la opción elegida
+            </label>
+            <input
+                ref="choiceNumberInputRef"
+                :id="`choice-number-${currentScreen?.id ?? 'selected'}`"
+                :value="choiceNumberValue()"
+                type="number"
+                step="any"
+                inputmode="decimal"
+                :min="currentScreen?.min ?? undefined"
+                :max="currentScreen?.max ?? undefined"
+                class="mt-2 min-h-[60px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-4 text-xl font-bold text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                placeholder="Escribe el valor"
+                @input="setChoiceNumber($event.target.value)"
+                @keydown.enter.prevent="confirmChoiceNumber"
+            />
+            <p v-if="numberHint" class="mt-2 text-sm font-medium text-text/65">
+                {{ numberHint }}
+            </p>
+            <p
+                v-if="validationError"
+                role="alert"
+                class="mt-3 rounded-2xl border-2 border-danger/30 bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
+            >
+                {{ validationError }}
+            </p>
+
+            <div class="mt-6 flex gap-2.5">
+                <form method="dialog" class="flex-1">
+                    <button
+                        type="submit"
+                        class="min-h-[50px] w-full rounded-2xl border-2 border-border bg-surface px-4 py-3 text-sm font-bold text-text hover:bg-background"
+                    >
+                        Cancelar
+                    </button>
+                </form>
+                <button
+                    type="button"
+                    class="min-h-[50px] flex-1 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-primary-light"
+                    @click="confirmChoiceNumber"
+                >
+                    Aceptar
+                </button>
+            </div>
+        </dialog>
 
         <!-- Native modal warning for missing or low-accuracy GPS -->
         <dialog
