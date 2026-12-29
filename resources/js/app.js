@@ -614,11 +614,23 @@ const registerProjectRecordsMap = (Alpine) => {
                 validPoints.push({ point, latitude, longitude });
             });
 
-            const useCluster = validPoints.length > 50 && typeof L.markerClusterGroup === 'function';
+            const locations = new Set(
+                validPoints.map(({ latitude, longitude }) => `${latitude.toFixed(6)},${longitude.toFixed(6)}`),
+            );
+            const hasOverlappingPoints = locations.size < validPoints.length;
+            const useCluster = (
+                validPoints.length > 50
+                || hasOverlappingPoints
+            ) && typeof L.markerClusterGroup === 'function';
             const bounds = [];
 
             if (useCluster) {
-                this.cluster = L.markerClusterGroup();
+                this.cluster = L.markerClusterGroup({
+                    showCoverageOnHover: false,
+                    spiderfyOnMaxZoom: true,
+                    spiderfyDistanceMultiplier: 1.4,
+                    maxClusterRadius: 1,
+                });
                 this.map.addLayer(this.cluster);
             }
 
@@ -672,7 +684,7 @@ const registerProjectRecordsMap = (Alpine) => {
             const focusPoints = () => {
                 this.map?.invalidateSize();
 
-                if (bounds.length === 1) {
+                if (locations.size === 1 && validPoints.length > 0) {
                     this.map?.setView(bounds[0], 17, { animate: false });
                 } else if (bounds.length > 1) {
                     this.map?.fitBounds(bounds, { padding: [48, 48], maxZoom: 17, animate: false });
