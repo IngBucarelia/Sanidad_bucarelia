@@ -136,4 +136,4 @@ El script pedirá que escribas `LIMPIAR` antes de borrar. Para revisar el comand
 .\deploy.ps1 -SkipBuild -ClearTestData -DryRun
 ```
 
-Si existe alguna tabla no reconocida, el comando se detiene sin borrar datos para obligar a revisar el alcance de la limpieza.
+El comando se limita a la base de datos configurada para esta aplicación. Si existe alguna tabla no reconocida en esa base, o falta una tabla que debe conservarse, se detiene sin borrar datos para obligar a revisar el alcance de la limpieza.

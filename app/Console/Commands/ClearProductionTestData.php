@@ -30,6 +30,7 @@ class ClearProductionTestData extends Command
         'field_report_columns',
         'field_reports',
         'device_activation_project',
+        'project_user',
         'project_devices',
         'device_activations',
         'project_workers',
@@ -88,14 +89,27 @@ class ClearProductionTestData extends Command
 
     private function assertSupportedSchema(): void
     {
-        $existingTables = Schema::getTableListing();
+        $database = DB::connection()->getDatabaseName();
+
+        if (! is_string($database) || trim($database) === '') {
+            throw new RuntimeException('No se pudo determinar la base de datos activa para realizar la limpieza.');
+        }
+
+        $existingTables = Schema::getTableListing($database, false);
         $knownTables = array_merge(self::PRESERVED_TABLES, self::TABLES_TO_CLEAR);
         $unknownTables = array_values(array_diff($existingTables, $knownTables));
 
         if ($unknownTables !== []) {
             throw new RuntimeException(
-                'La limpieza no continuó porque existen tablas no reconocidas: '.implode(', ', $unknownTables)
+                "La limpieza no continuó porque existen tablas no reconocidas en {$database}: ".implode(', ', $unknownTables)
                 .'. Agrega estas tablas al comando antes de ejecutarlo.'
+            );
+        }
+
+        $missingPreservedTables = array_values(array_diff(self::PRESERVED_TABLES, $existingTables));
+        if ($missingPreservedTables !== []) {
+            throw new RuntimeException(
+                "La limpieza no continuó porque faltan tablas protegidas en {$database}: ".implode(', ', $missingPreservedTables)
             );
         }
     }
