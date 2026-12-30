@@ -246,7 +246,7 @@ function setQuantity(optionKey, rawValue) {
 
 const progressPercent = computed(() => {
     if (totalScreens === 0) return 0;
-    if (completed.value || savedPending.value) return 100;
+    if (completed.value || savedPending.value || currentScreen.value?.type === 'save') return 100;
 
     return Math.min(100, Math.round((visitedCount.value / totalScreens) * 100));
 });
@@ -254,6 +254,7 @@ const progressPercent = computed(() => {
 const progressStageLabel = computed(() => {
     if (savedPending.value) return 'Guardado como pendiente';
     if (completed.value) return 'Revisión final';
+    if (currentScreen.value?.type === 'save') return 'Listo para guardar';
     if (currentScreen.value?.flowId === 'main') return `Flujo principal (${props.project.name})`;
 
     return 'Rama';

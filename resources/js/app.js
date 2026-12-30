@@ -656,7 +656,7 @@ const registerFormFlowSimulator = (Alpine) => {
                 return 0;
             }
 
-            if (this.completed) {
+            if (this.completed || this.currentScreen?.type === 'save') {
                 return 100;
             }
 
@@ -670,6 +670,10 @@ const registerFormFlowSimulator = (Alpine) => {
 
             if (! this.currentScreen) {
                 return 'Sin pantallas';
+            }
+
+            if (this.currentScreen.type === 'save') {
+                return 'Listo para guardar';
             }
 
             return this.currentScreen.flowId === 'main' ? 'Flujo principal' : 'Rama';
