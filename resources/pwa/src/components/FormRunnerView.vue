@@ -3,9 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createFormFlow } from '@shared/form-flow';
 import { saveLocalRecord } from '../db';
 import {
-    GPS_GOOD_ACCURACY_METERS,
     createInitialGpsState,
-    formatCoordinates,
     formatGpsBadgeLabel,
     startGpsWatcher,
 } from '../services/gps';
@@ -127,8 +125,6 @@ const gps = ref(
 );
 let stopGps = null;
 
-// Native modal dialog for GPS warning before final save
-const gpsDialogRef = ref(null);
 const fileInputRef = ref(null);
 
 // Object URLs for option images & captured photos — revoked on unmount.
@@ -281,24 +277,22 @@ const currentScreenPhotos = computed(() => {
 
 const gpsBadgeLabel = computed(() => formatGpsBadgeLabel(gps.value));
 
-const gpsNeedsWarning = computed(() => {
-    return gps.value.flag !== 'ok' || gps.value.latitude === null || gps.value.longitude === null;
-});
+const gpsIsActive = computed(() => {
+    const latitude = gps.value.latitude;
+    const longitude = gps.value.longitude;
 
-const gpsWarningMessage = computed(() => {
-    if (gps.value.status === 'searching') {
-        return 'Todavía estamos buscando la señal GPS. Puedes reintentar o guardar marcando el registro como «Sin GPS».';
-    }
-
-    if (gps.value.status === 'unavailable' || gps.value.status === 'error' || gps.value.latitude === null) {
-        return gps.value.error_message || 'No hay ubicación GPS disponible. Puedes reintentar o guardar marcando el registro como «Sin GPS».';
-    }
-
-    if (gps.value.flag === 'low_accuracy') {
-        return `La precisión GPS actual es baja (±${gps.value.accuracy} m, recomendado ≤ ${GPS_GOOD_ACCURACY_METERS} m). Puedes reintentar o guardar marcando el registro.`;
-    }
-
-    return '';
+    return latitude !== null
+        && latitude !== undefined
+        && latitude !== ''
+        && longitude !== null
+        && longitude !== undefined
+        && longitude !== ''
+        && Number.isFinite(Number(latitude))
+        && Number.isFinite(Number(longitude))
+        && Number(latitude) >= -90
+        && Number(latitude) <= 90
+        && Number(longitude) >= -180
+        && Number(longitude) <= 180;
 });
 
 function buildRecordPayload(status, gpsOverride = null) {
@@ -795,18 +789,15 @@ function validateChoiceNumberAnswer() {
     return true;
 }
 
-async function finalizeSave({ allowBadGps = false, button = null } = {}) {
+async function finalizeSave({ button = null } = {}) {
     if (savingRecord.value) {
         return;
     }
 
     const actionButton = button || pendingSaveButton.value;
 
-    if (!allowBadGps && gpsNeedsWarning.value) {
-        pendingSaveButton.value = actionButton;
-        if (gpsDialogRef.value && !gpsDialogRef.value.open) {
-            gpsDialogRef.value.showModal();
-        }
+    if (!gpsIsActive.value) {
+        validationError.value = 'Activa el GPS para continuar.';
         return;
     }
 
@@ -815,10 +806,6 @@ async function finalizeSave({ allowBadGps = false, button = null } = {}) {
     try {
         const payload = buildRecordPayload('pending');
         await saveLocalRecord(payload);
-
-        if (gpsDialogRef.value?.open) {
-            gpsDialogRef.value.close();
-        }
 
         const target = actionButton?.target_screen_id
             ? runner.getScreen(Number(actionButton.target_screen_id))
@@ -865,7 +852,12 @@ async function saveWithButton(button) {
     }
 
     pendingSaveButton.value = button;
-    await finalizeSave({ allowBadGps: false, button });
+    if (!gpsIsActive.value) {
+        validationError.value = 'Activa el GPS para continuar.';
+        return;
+    }
+
+    await finalizeSave({ button });
 }
 
 function safeButtonStyle(button) {
@@ -876,22 +868,12 @@ function safeButtonStyle(button) {
         : {};
 }
 
-function onGpsDialogRetry() {
-    if (gpsDialogRef.value?.open) {
-        gpsDialogRef.value.close();
-    }
-    startOrRetryGps();
-}
-
-function onGpsDialogClose() {
-    if (gpsDialogRef.value) {
-        gpsDialogRef.value.returnValue = '';
-    }
-    pendingSaveButton.value = null;
-}
-
 async function goNext() {
     if (completed.value || savedPending.value || !currentScreen.value) return;
+    if (!gpsIsActive.value) {
+        validationError.value = 'Activa el GPS para continuar.';
+        return;
+    }
     if (!validateCurrent()) return;
 
     runner.answers = clonePlain(answers.value);
@@ -1045,34 +1027,33 @@ onBeforeUnmount(() => {
             aria-live="polite"
             class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm font-semibold shadow-soft-sm"
             :class="{
-                'border-primary/40 bg-accent/25 text-sidebar': gps.flag === 'ok' && gps.latitude !== null,
-                'border-warning bg-warning/15 text-text': gps.flag === 'low_accuracy' || gps.status === 'searching',
-                'border-danger/40 bg-danger/10 text-danger': gps.status === 'error' || gps.status === 'unavailable',
+                'border-primary/40 bg-accent/25 text-sidebar': gpsIsActive,
+                'border-warning bg-warning/15 text-text': !gpsIsActive && gps.status === 'searching',
+                'border-danger/40 bg-danger/10 text-danger': !gpsIsActive && gps.status !== 'searching',
             }"
         >
             <div class="flex min-w-0 items-center gap-2">
                 <span
                     class="h-2.5 w-2.5 shrink-0 rounded-full"
                     :class="{
-                        'bg-primary': gps.flag === 'ok' && gps.latitude !== null,
-                        'bg-warning animate-pulse': gps.status === 'searching',
-                        'bg-warning': gps.flag === 'low_accuracy',
-                        'bg-danger': gps.status === 'error' || gps.status === 'unavailable',
+                        'bg-primary': gpsIsActive,
+                        'bg-warning animate-pulse': !gpsIsActive && gps.status === 'searching',
+                        'bg-danger': !gpsIsActive && gps.status !== 'searching',
                     }"
                     aria-hidden="true"
                 />
                 <span class="truncate">
-                    {{ gps.status === 'searching' && gps.latitude === null ? 'Buscando GPS...' : gpsBadgeLabel }}
+                    {{ !gpsIsActive && gps.status === 'searching' ? 'Buscando GPS...' : gpsBadgeLabel }}
                 </span>
             </div>
 
             <button
-                v-if="gps.flag !== 'ok'"
+                v-if="!gpsIsActive"
                 type="button"
-                class="min-h-[36px] shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-bold text-text border border-border transition hover:bg-background"
+                class="min-h-[36px] shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-xs font-bold text-text transition hover:bg-background"
                 @click="startOrRetryGps"
             >
-                Reintentar GPS
+                Activar GPS
             </button>
         </div>
 
@@ -1117,10 +1098,6 @@ onBeforeUnmount(() => {
                             <dt class="font-semibold text-text/60">GPS:</dt>
                             <dd class="font-bold text-text">{{ gpsBadgeLabel }}</dd>
                         </div>
-                        <div class="flex justify-between gap-2">
-                            <dt class="font-semibold text-text/60">Coordenadas:</dt>
-                            <dd class="font-bold text-text">{{ formatCoordinates(gps) }}</dd>
-                        </div>
                     </dl>
 
                     <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -1147,34 +1124,6 @@ onBeforeUnmount(() => {
                         <h1 class="text-2xl font-bold tracking-tight text-text">Listo para guardar</h1>
                         <p class="mt-1 text-sm text-text/75">
                             Se guardará primero en este dispositivo como <strong>pendiente</strong>.
-                        </p>
-                    </div>
-
-                    <div
-                        class="rounded-2xl border-2 p-4"
-                        :class="
-                            gps.flag === 'ok'
-                                ? 'border-primary/40 bg-accent/20'
-                                : 'border-warning bg-warning/15'
-                        "
-                    >
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <p class="text-xs font-bold uppercase tracking-[0.12em] text-text/70">Ubicación GPS</p>
-                                <p class="mt-1 text-base font-bold text-text">{{ gpsBadgeLabel }}</p>
-                                <p class="mt-0.5 font-mono text-xs text-text/75">{{ formatCoordinates(gps) }}</p>
-                            </div>
-                            <button
-                                v-if="gps.flag !== 'ok'"
-                                type="button"
-                                class="min-h-[42px] shrink-0 rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-bold text-text"
-                                @click="startOrRetryGps"
-                            >
-                                Reintentar
-                            </button>
-                        </div>
-                        <p v-if="gpsNeedsWarning" class="mt-2 text-xs font-medium text-text/80">
-                            {{ gpsWarningMessage }}
                         </p>
                     </div>
                 </div>
@@ -1501,7 +1450,7 @@ onBeforeUnmount(() => {
                             v-for="button in currentScreen.buttons || []"
                             :key="button.id"
                             type="button"
-                            :disabled="savingRecord"
+                            :disabled="savingRecord || !gpsIsActive"
                             class="min-h-[58px] w-full rounded-2xl border-2 border-primary bg-primary px-5 py-3 text-base font-bold text-white shadow-soft-sm transition hover:opacity-90 disabled:opacity-60"
                             :style="safeButtonStyle(button)"
                             @click="saveWithButton(button)"
@@ -1531,7 +1480,7 @@ onBeforeUnmount(() => {
                             v-for="button in currentScreen.buttons"
                             :key="`embedded-${button.id}`"
                             type="button"
-                            :disabled="savingRecord"
+                            :disabled="savingRecord || !gpsIsActive"
                             class="min-h-[58px] w-full rounded-2xl border-2 border-primary bg-primary px-5 py-3 text-base font-bold text-white shadow-soft-sm transition hover:opacity-90 disabled:opacity-60"
                             :style="safeButtonStyle(button)"
                             @click="saveWithButton(button)"
@@ -1579,9 +1528,9 @@ onBeforeUnmount(() => {
                 <button
                     v-if="completed"
                     type="button"
-                    :disabled="savingRecord"
+                    :disabled="savingRecord || !gpsIsActive"
                     class="min-h-[56px] flex-1 rounded-2xl bg-primary px-6 py-3.5 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
-                    @click="finalizeSave({ allowBadGps: false })"
+                    @click="finalizeSave()"
                 >
                     {{ savingRecord ? 'Guardando...' : 'Guardar registro' }}
                 </button>
@@ -1589,58 +1538,14 @@ onBeforeUnmount(() => {
                 <button
                     v-else-if="currentScreen?.type !== 'save' && !currentScreen?.buttons?.length"
                     type="button"
-                    class="min-h-[56px] flex-1 rounded-2xl bg-primary px-6 py-3.5 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    :disabled="!gpsIsActive"
+                    class="min-h-[56px] flex-1 rounded-2xl bg-primary px-6 py-3.5 text-base font-bold text-white shadow-soft-sm transition hover:bg-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
                     @click="goNext"
                 >
-                    {{ currentScreen?.type === 'start' ? 'Comenzar' : 'Continuar' }}
+                    {{ gpsIsActive ? (currentScreen?.type === 'start' ? 'Comenzar' : 'Continuar') : 'Activa el GPS para continuar' }}
                 </button>
             </div>
         </div>
 
-        <!-- Native modal warning for missing or low-accuracy GPS -->
-        <dialog
-            ref="gpsDialogRef"
-            aria-labelledby="gps-warning-title"
-            class="m-auto w-[min(92vw,26rem)] rounded-3xl border-2 border-warning bg-surface p-6 text-text shadow-soft"
-            @close="onGpsDialogClose"
-        >
-            <h1 id="gps-warning-title" class="text-xl font-bold text-text">
-                Revisar ubicación GPS
-            </h1>
-            <p class="mt-2.5 text-sm leading-relaxed text-text/80">
-                {{ gpsWarningMessage }}
-            </p>
-            <p class="mt-2 text-xs font-medium text-text/60">
-                Si decides guardar ahora, el registro quedará marcado para revisión.
-            </p>
-
-            <div class="mt-6 flex flex-col gap-2.5">
-                <button
-                    type="button"
-                    autofocus
-                    class="min-h-[50px] w-full rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-white transition hover:bg-primary-light"
-                    @click="onGpsDialogRetry"
-                >
-                    Reintentar GPS
-                </button>
-
-                <button
-                    type="button"
-                    class="min-h-[50px] w-full rounded-2xl border-2 border-warning bg-warning/15 px-4 py-3 text-sm font-bold text-text transition hover:bg-warning/25"
-                    @click="finalizeSave({ allowBadGps: true })"
-                >
-                    Guardar marcándolo ({{ gps.latitude !== null ? 'precisión baja' : 'sin GPS' }})
-                </button>
-
-                <form method="dialog">
-                    <button
-                        type="submit"
-                        class="min-h-[44px] w-full rounded-2xl px-4 py-2 text-sm font-semibold text-text/70 hover:bg-background"
-                    >
-                        Cancelar
-                    </button>
-                </form>
-            </div>
-        </dialog>
     </div>
 </template>

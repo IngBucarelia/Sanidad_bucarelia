@@ -62,15 +62,7 @@ const lastUpdatedAt = ref(null);
 const processingQueue = ref(false);
 const queueProgress = ref({ current: 0, total: 0, uploaded: 0, failed: 0, projectName: '' });
 const reconnectedNoticeCount = ref(0);
-const storageInfo = ref({
-    supported: false,
-    persisted: false,
-    usageBytes: null,
-    quotaBytes: null,
-});
-
 const syncing = ref(false);
-const syncMessage = ref('');
 const statusToast = ref('');
 const statusTone = ref('info'); // 'info' | 'success' | 'warning' | 'danger'
 
@@ -218,7 +210,6 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
     }
 
     syncing.value = true;
-    syncMessage.value = 'Buscando actualizaciones...';
 
     try {
         const swResult = await checkForCodeUpdate();
@@ -242,9 +233,6 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
         if (connections.value.length > 0) {
             const syncResult = await syncAllProjects(connections.value, {
                 force: forceForms,
-                onProgress: ({ message }) => {
-                    syncMessage.value = message;
-                },
             });
 
             formsUpdated = syncResult.updatedCount;
@@ -275,7 +263,6 @@ async function runFullUpdate({ manual = false, forceForms = false } = {}) {
         }
     } finally {
         syncing.value = false;
-        syncMessage.value = '';
     }
 }
 
@@ -289,7 +276,7 @@ async function handleActivated(connection) {
     }
     await refreshLocalState();
     showActivation.value = false;
-    storageInfo.value = await requestPersistentStorage();
+    await requestPersistentStorage();
     await runFullUpdate({ manual: false, forceForms: false });
     showToast('Celular conectado al proyecto y proyecto guardado localmente.', 'success');
 }
@@ -453,7 +440,7 @@ onMounted(async () => {
     showActivation.value = Boolean(initialActivationCode) || connections.value.length === 0;
 
     // 3. Request persistent storage so IndexedDB is protected
-    storageInfo.value = await requestPersistentStorage();
+    await requestPersistentStorage();
 
     booting.value = false;
 
@@ -692,16 +679,10 @@ onBeforeUnmount(() => {
                 :worker="selectedWorker"
                 :projects="projects"
                 :drafts="draftRecords"
-                :syncing="syncing"
-                :sync-message="syncMessage"
                 :is-online="isOnline"
-                :pending-total="pendingTotal"
-                :storage-info="storageInfo"
                 @open-project="handleOpenProject"
                 @resume-draft="handleResumeDraft"
-                @open-pending="showQueueView = true"
                 @draft-deleted="refreshLocalState"
-                @sync="runFullUpdate({ manual: true, forceForms: false })"
                 @connect-project="showConnectProject"
                 @change-worker="requestWorkerChange"
             />

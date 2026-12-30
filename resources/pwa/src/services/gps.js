@@ -125,13 +125,20 @@ export function formatCoordinates(gps) {
 }
 
 export function formatGpsBadgeLabel(gps) {
-    if (!gps || gps.flag === 'missing' || gps.latitude === null) {
-        return 'Sin GPS';
+    if (
+        !gps
+        || gps.flag === 'missing'
+        || gps.latitude === null
+        || gps.latitude === undefined
+        || gps.latitude === ''
+        || gps.longitude === null
+        || gps.longitude === undefined
+        || gps.longitude === ''
+        || !Number.isFinite(Number(gps.latitude))
+        || !Number.isFinite(Number(gps.longitude))
+    ) {
+        return 'GPS inactivo';
     }
 
-    if (gps.flag === 'low_accuracy') {
-        return gps.accuracy !== null ? `Precisión baja (±${gps.accuracy} m)` : 'Precisión baja';
-    }
-
-    return gps.accuracy !== null ? `GPS ±${gps.accuracy} m` : 'GPS listo';
+    return 'GPS activo';
 }
