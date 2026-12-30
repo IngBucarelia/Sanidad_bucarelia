@@ -25,11 +25,6 @@ class FieldReportExportController extends Controller
         $records = $recordService->buildQuery($fieldReport->project, [
             'date_from' => (string) $request->query('date_from', ''),
             'date_to' => (string) $request->query('date_to', ''),
-            'collector_id' => (string) $request->query('collector_id', ''),
-            'worker_document' => (string) $request->query('worker_document', ''),
-            'device_id' => (string) $request->query('device_id', ''),
-            'choice_screen_id' => (string) $request->query('choice_screen_id', ''),
-            'choice_option_key' => (string) $request->query('choice_option_key', ''),
         ])->get();
         $rows = $reportService->formatRecords($records, $fieldReport);
         $rawColumnFilters = $request->query('column_filters', []);

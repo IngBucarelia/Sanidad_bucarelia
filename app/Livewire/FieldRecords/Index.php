@@ -4,7 +4,6 @@ namespace App\Livewire\FieldRecords;
 
 use App\Models\FieldReport;
 use App\Models\Project;
-use App\Models\Record;
 use App\Models\User;
 use App\Services\FieldReportService;
 use App\Services\ProjectRecordQueryService;
@@ -31,16 +30,6 @@ class Index extends Component
     public string $dateTo = '';
 
     public string $perPage = '25';
-
-    public string $collectorId = '';
-
-    public string $workerDocument = '';
-
-    public string $deviceId = '';
-
-    public string $choiceScreenId = '';
-
-    public string $choiceOptionKey = '';
 
     public string $dynamicFilterColumnId = '';
 
@@ -146,32 +135,6 @@ class Index extends Component
         $this->perPage = in_array((int) $this->perPage, $this->pageSizeOptions(), true)
             ? (string) ((int) $this->perPage)
             : '25';
-        $this->resetPage();
-    }
-
-    public function updatedCollectorId(): void
-    {
-        $this->resetPage();
-    }
-
-    public function updatedWorkerDocument(): void
-    {
-        $this->resetPage();
-    }
-
-    public function updatedDeviceId(): void
-    {
-        $this->resetPage();
-    }
-
-    public function updatedChoiceScreenId(): void
-    {
-        $this->choiceOptionKey = '';
-        $this->resetPage();
-    }
-
-    public function updatedChoiceOptionKey(): void
-    {
         $this->resetPage();
     }
 
@@ -586,11 +549,6 @@ class Index extends Component
         $canUpdate = false;
         $canDelete = false;
         $canExport = false;
-        $collectors = [];
-        $workers = [];
-        $devices = [];
-        $choiceScreenOptions = [];
-        $selectedScreenChoices = [];
         $dynamicFilterColumns = [];
         $dynamicFilterValues = [];
         $mapPoints = [];
@@ -667,47 +625,7 @@ class Index extends Component
                 $mapPoints = $mapPoints->all();
                 $this->dispatch('project-records-map-updated', points: $mapPoints);
 
-                $collectorIds = Record::query()
-                    ->where('project_id', $project->id)
-                    ->distinct()
-                    ->pluck('user_id');
-                $collectors = User::withTrashed()
-                    ->whereIn('id', $collectorIds)
-                    ->orderBy('name')
-                    ->get(['id', 'name'])
-                    ->mapWithKeys(fn (User $collector): array => [$collector->id => $collector->name])
-                    ->all();
-
-                $workerRows = Record::query()
-                    ->where('project_id', $project->id)
-                    ->whereNotNull('worker_document')
-                    ->selectRaw('worker_document, MAX(worker_name) as worker_name')
-                    ->groupBy('worker_document')
-                    ->orderBy('worker_name')
-                    ->get();
-                $workers = $workerRows->mapWithKeys(fn (Record $record): array => [
-                    $record->worker_document => trim($record->worker_name.' — '.$record->worker_document),
-                ])->all();
-
-                $devices = $project->devices()
-                    ->orderBy('devices.name')
-                    ->get()
-                    ->mapWithKeys(fn ($device): array => [$device->pivot->id => $device->name])
-                    ->all();
-
-                $choiceScreens = $recordService->getChoiceScreensForProject($project);
-                $choiceScreenOptions = collect($choiceScreens)
-                    ->mapWithKeys(fn (array $screen): array => [$screen['id'] => $screen['title']])
-                    ->all();
-                $selectedScreenChoices = $this->choiceScreenId !== ''
-                    ? ($choiceScreens[$this->choiceScreenId]['options'] ?? [])
-                    : [];
-
                 $exportQuery = array_filter($filters, fn ($value): bool => $value !== '');
-
-                if ($this->choiceOptionKey === '') {
-                    unset($exportQuery['choice_screen_id']);
-                }
 
                 if ($this->columnFilters !== []) {
                     $exportQuery['column_filters'] = $this->columnFilters;
@@ -716,10 +634,6 @@ class Index extends Component
                 $today = now()->toDateString();
                 $hasFilters = $this->dateFrom !== $today
                     || $this->dateTo !== $today
-                    || $this->collectorId !== ''
-                    || $this->workerDocument !== ''
-                    || $this->deviceId !== ''
-                    || ($this->choiceScreenId !== '' && $this->choiceOptionKey !== '')
                     || $this->columnFilters !== [];
             }
         }
@@ -738,11 +652,6 @@ class Index extends Component
             'canUpdate' => $canUpdate,
             'canDelete' => $canDelete,
             'canExport' => $canExport,
-            'collectors' => $collectors,
-            'workers' => $workers,
-            'devices' => $devices,
-            'choiceScreenOptions' => $choiceScreenOptions,
-            'selectedScreenChoices' => $selectedScreenChoices,
             'dynamicFilterColumns' => $dynamicFilterColumns,
             'dynamicFilterColumnOptions' => $dynamicFilterColumnOptions ?? [],
             'dynamicFilterValues' => $dynamicFilterValues,
@@ -796,11 +705,6 @@ class Index extends Component
         $today = now()->toDateString();
         $this->dateFrom = $today;
         $this->dateTo = $today;
-        $this->collectorId = '';
-        $this->workerDocument = '';
-        $this->deviceId = '';
-        $this->choiceScreenId = '';
-        $this->choiceOptionKey = '';
         $this->dynamicFilterColumnId = '';
         $this->dynamicFilterValue = '';
         $this->columnFilters = [];
@@ -817,11 +721,6 @@ class Index extends Component
         return [
             'date_from' => $this->dateFrom,
             'date_to' => $this->dateTo,
-            'collector_id' => $this->collectorId,
-            'worker_document' => $this->workerDocument,
-            'device_id' => $this->deviceId,
-            'choice_screen_id' => $this->choiceScreenId,
-            'choice_option_key' => $this->choiceOptionKey,
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Models\ProjectDevice;
 use App\Models\Record;
 use App\Models\RecordPhoto;
 use App\Services\RecordUploadValidator;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,7 @@ class RecordController extends Controller
         $flowPath = isset($base['flow_path']) && $base['flow_path'] !== ''
             ? $this->decodeJsonArray($base['flow_path'], 'flow_path', 'El recorrido del formulario no tiene un formato JSON válido.')
             : [];
+        $capturedAt = $this->normalizeDateTime($base['captured_at'] ?? null, 'captured_at');
 
         $recordUuid = Str::lower($base['uuid']);
 
@@ -173,7 +175,10 @@ class RecordController extends Controller
                 'screen_id' => (int) ($meta['screen_id'] ?? 0),
                 'width' => isset($meta['width']) ? (int) $meta['width'] : null,
                 'height' => isset($meta['height']) ? (int) $meta['height'] : null,
-                'captured_at' => $meta['captured_at'] ?? null,
+                'captured_at' => $this->normalizeDateTime(
+                    $meta['captured_at'] ?? null,
+                    "photos_meta.{$index}.captured_at",
+                ),
                 'file' => $file,
             ];
         }
@@ -214,6 +219,7 @@ class RecordController extends Controller
                 $gps,
                 $base,
                 $syncedAt,
+                $capturedAt,
                 $validatedFiles,
                 &$storedPaths
             ): Record {
@@ -234,7 +240,7 @@ class RecordController extends Controller
                     'gps_accuracy' => $gps['accuracy'],
                     'gps_flag' => $gps['flag'],
                     'gps_captured_at' => $gps['captured_at'],
-                    'captured_at' => ! empty($base['captured_at']) ? $base['captured_at'] : $syncedAt,
+                    'captured_at' => $capturedAt ?? $syncedAt,
                     'synced_at' => $syncedAt,
                 ]);
 
@@ -264,7 +270,7 @@ class RecordController extends Controller
                         'size' => (int) ($item['file']->getSize() ?: 0),
                         'width' => $item['width'],
                         'height' => $item['height'],
-                        'captured_at' => ! empty($item['captured_at']) ? $item['captured_at'] : null,
+                        'captured_at' => $item['captured_at'],
                     ]);
                 }
 
@@ -353,7 +359,10 @@ class RecordController extends Controller
                             'size' => (int) ($file->getSize() ?: 0),
                             'width' => isset($meta['width']) ? (int) $meta['width'] : null,
                             'height' => isset($meta['height']) ? (int) $meta['height'] : null,
-                            'captured_at' => ! empty($meta['captured_at']) ? $meta['captured_at'] : null,
+                            'captured_at' => $this->normalizeDateTime(
+                                $meta['captured_at'] ?? null,
+                                'photos_meta.captured_at',
+                            ),
                         ]);
                     }
                 }
@@ -416,8 +425,26 @@ class RecordController extends Controller
             'longitude' => $longitude,
             'accuracy' => $accuracy,
             'flag' => $flag,
-            'captured_at' => $hasCoordinates && ! empty($raw['captured_at']) ? $raw['captured_at'] : null,
+            'captured_at' => $hasCoordinates
+                ? $this->normalizeDateTime($raw['captured_at'] ?? null, 'gps.captured_at')
+                : null,
         ];
+    }
+
+    private function normalizeDateTime(mixed $value, string $field): ?CarbonImmutable
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value)
+                ->setTimezone((string) config('app.timezone'));
+        } catch (\Throwable) {
+            throw ValidationException::withMessages([
+                $field => ['La fecha no tiene un formato válido.'],
+            ]);
+        }
     }
 
     private function normalizeCoordinate(mixed $value, float $minimum, float $maximum): ?float

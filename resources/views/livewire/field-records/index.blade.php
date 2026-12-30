@@ -338,7 +338,7 @@
                     @endif
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                <div class="grid gap-4 sm:grid-cols-2">
                     <x-input
                         type="date"
                         name="dateFrom"
@@ -351,122 +351,72 @@
                         label="Fecha hasta"
                         wire:model.live="dateTo"
                     />
-                    <x-select
-                        name="collectorId"
-                        label="Usuario histórico"
-                        placeholder="Todos"
-                        :options="$collectors"
-                        :selected="$collectorId"
-                        wire:model.live="collectorId"
-                    />
-                    <x-select
-                        name="workerDocument"
-                        label="Trabajador"
-                        placeholder="Todos"
-                        :options="$workers"
-                        :selected="$workerDocument"
-                        wire:model.live="workerDocument"
-                    />
-                    <x-select
-                        name="deviceId"
-                        label="Dispositivo"
-                        placeholder="Todos"
-                        :options="$devices"
-                        :selected="$deviceId"
-                        wire:model.live="deviceId"
-                    />
-                    <x-select
-                        name="choiceScreenId"
-                        label="Pregunta de selección"
-                        placeholder="Sin filtro"
-                        :options="$choiceScreenOptions"
-                        :selected="$choiceScreenId"
-                        wire:model.live="choiceScreenId"
-                    />
-                    <x-select
-                        name="choiceOptionKey"
-                        label="Opción"
-                        placeholder="Todas"
-                        :options="$selectedScreenChoices"
-                        :selected="$choiceOptionKey"
-                        wire:model.live="choiceOptionKey"
-                        :disabled="$choiceScreenId === ''"
-                    />
                 </div>
 
                 @if ($dynamicFilterColumns !== [])
-                    <details
-                        class="mt-5 rounded-2xl border border-border bg-background/35"
-                        @if ($columnFilters !== []) open @endif
-                    >
-                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
-                            <span>Filtros por columnas de la tabla</span>
-                            <span class="flex items-center gap-2">
-                                @if ($columnFilters !== [])
-                                    <x-badge variant="accent">{{ count($columnFilters) }}</x-badge>
-                                @endif
-                                <svg class="h-4 w-4 text-text/45" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0l-4.25-4.25a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-                                </svg>
-                            </span>
-                        </summary>
-
-                        <div class="space-y-4 border-t border-border px-4 py-4">
-                            <p class="text-xs leading-relaxed text-text/55">
-                                Las opciones se generan con los valores reales disponibles en este reporte, por ejemplo “Siembra”, lote o cualquier otra columna configurada.
-                            </p>
-
-                            @if ($columnFilters !== [])
-                                <div class="flex flex-wrap gap-2">
-                                    @foreach ($columnFilters as $columnId => $filterValue)
-                                        <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-primary/20 bg-primary/10 py-1.5 pl-3 pr-1.5 text-xs font-semibold text-primary">
-                                            <span class="truncate">
-                                                {{ $dynamicFilterColumns[$columnId]['label'] ?? $selectedReport->columns->firstWhere('id', (int) $columnId)?->label ?? "Columna {$columnId}" }}:
-                                                {{ $filterValue }}
-                                            </span>
-                                            <button
-                                                type="button"
-                                                wire:click="removeColumnFilter('{{ $columnId }}')"
-                                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                                                aria-label="Quitar filtro {{ $filterValue }}"
-                                            >
-                                                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                                    <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
-                                                </svg>
-                                            </button>
-                                        </span>
-                                    @endforeach
-                                </div>
-                            @endif
-
-                            <div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                                <x-select
-                                    name="dynamicFilterColumnId"
-                                    label="Columna"
-                                    placeholder="Selecciona una columna"
-                                    :options="$dynamicFilterColumnOptions"
-                                    :selected="$dynamicFilterColumnId"
-                                    wire:model.live="dynamicFilterColumnId"
-                                />
-                                <x-select
-                                    name="dynamicFilterValue"
-                                    label="Valor"
-                                    placeholder="Selecciona un valor"
-                                    :options="$dynamicFilterValues"
-                                    :selected="$dynamicFilterValue"
-                                    wire:model.live="dynamicFilterValue"
-                                    :disabled="$dynamicFilterColumnId === ''"
-                                />
-                                <x-button
-                                    type="button"
-                                    wire:click="addColumnFilter"
-                                    :disabled="$dynamicFilterColumnId === '' || $dynamicFilterValue === ''"
-                                >
-                                    Agregar filtro
-                                </x-button>
+                    <div class="mt-5 space-y-4 border-t border-border pt-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h5 class="text-sm font-semibold text-text">Filtros por columnas de la tabla</h5>
+                                <p class="mt-1 text-xs leading-relaxed text-text/55">
+                                    Selecciona una columna y su valor. Puedes agregar varios filtros.
+                                </p>
                             </div>
+                            @if ($columnFilters !== [])
+                                <x-badge variant="accent">{{ count($columnFilters) }} {{ count($columnFilters) === 1 ? 'filtro' : 'filtros' }}</x-badge>
+                            @endif
                         </div>
-                    </details>
+
+                        @if ($columnFilters !== [])
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($columnFilters as $columnId => $filterValue)
+                                    <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-primary/20 bg-primary/10 py-1.5 pl-3 pr-1.5 text-xs font-semibold text-primary">
+                                        <span class="truncate">
+                                            {{ $dynamicFilterColumns[$columnId]['label'] ?? $selectedReport->columns->firstWhere('id', (int) $columnId)?->label ?? "Columna {$columnId}" }}:
+                                            {{ $filterValue }}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            wire:click="removeColumnFilter('{{ $columnId }}')"
+                                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            aria-label="Quitar filtro {{ $filterValue }}"
+                                        >
+                                            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                                            </svg>
+                                        </button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        <div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                            <x-select
+                                name="dynamicFilterColumnId"
+                                label="Columna"
+                                placeholder="Selecciona una columna"
+                                :options="$dynamicFilterColumnOptions"
+                                :selected="$dynamicFilterColumnId"
+                                wire:model.live="dynamicFilterColumnId"
+                            />
+                            <x-select
+                                name="dynamicFilterValue"
+                                label="Valor"
+                                placeholder="Selecciona un valor"
+                                :options="$dynamicFilterValues"
+                                :selected="$dynamicFilterValue"
+                                wire:model.live="dynamicFilterValue"
+                                :disabled="$dynamicFilterColumnId === ''"
+                            />
+                            <x-button
+                                type="button"
+                                wire:click="addColumnFilter"
+                                :disabled="$dynamicFilterColumnId === '' || $dynamicFilterValue === ''"
+                            >
+                                Agregar filtro
+                            </x-button>
+                        </div>
+                    </div>
                 @endif
             </x-card>
 
