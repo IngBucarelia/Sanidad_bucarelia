@@ -12,6 +12,7 @@
        (solo si se pasa -ForceComposer, ya que vendor/ NO esta versionado en Git),
        migraciones (solo si se pasa -Migrate), roles y permisos (solo si se pasa
        -SeedRoles), el usuario administrador (solo si se pasa -SeedAdmin),
+       la limpieza de datos de prueba (solo si se pasa -ClearTestData),
        view:clear y config:clear.
     5. Sube /public/build compilado hacia el servidor via SCP (si no se paso -SkipBuild).
 
@@ -44,6 +45,10 @@
     Ejecuta migraciones y registra los permisos y el rol Coordinador inicial.
 
 .EXAMPLE
+    .\deploy.ps1 -SkipBuild -ClearTestData
+    Conserva usuarios, roles y permisos; elimina todos los datos operativos de prueba.
+
+.EXAMPLE
     .\deploy.ps1 -DryRun
     Muestra los comandos sin ejecutar cambios reales.
 #>
@@ -53,6 +58,7 @@ param(
     [switch]$Migrate,
     [switch]$SeedRoles,
     [switch]$SeedAdmin,
+    [switch]$ClearTestData,
     [string]$MigrationPath = '',
     [switch]$SkipBuild,
     [switch]$DryRun,
@@ -96,6 +102,16 @@ try {
     if ($dirty) {
         Write-Host $dirty -ForegroundColor Yellow
         throw 'Hay cambios locales sin commitear. Haz commit antes de desplegar.'
+    }
+
+    if ($ClearTestData -and -not $DryRun) {
+        Write-Warning 'Esta opcion eliminara permanentemente los datos operativos de prueba en produccion.'
+        Write-Warning 'Conserva usuarios, roles, permisos y asignaciones. Debes crear una copia de seguridad antes de continuar.'
+        $confirmation = Read-Host 'Escribe LIMPIAR para confirmar'
+
+        if ($confirmation -ne 'LIMPIAR') {
+            throw 'Limpieza cancelada.'
+        }
     }
 
     # 2. Argumentos SSH y SCP
@@ -154,6 +170,10 @@ try {
 
     if ($SeedRoles) {
         $remoteSteps += 'php artisan db:seed --class=RolesAndPermissionsSeeder --force'
+    }
+
+    if ($ClearTestData) {
+        $remoteSteps += 'php artisan production:clear-test-data --force'
     }
 
     $remoteCommand = $remoteSteps -join ' && '

@@ -25,20 +25,37 @@ class FieldReportExportController extends Controller
         $records = $recordService->buildQuery($fieldReport->project, [
             'date_from' => (string) $request->query('date_from', ''),
             'date_to' => (string) $request->query('date_to', ''),
+            'collector_id' => (string) $request->query('collector_id', ''),
+            'worker_document' => (string) $request->query('worker_document', ''),
+            'device_id' => (string) $request->query('device_id', ''),
+            'choice_screen_id' => (string) $request->query('choice_screen_id', ''),
+            'choice_option_key' => (string) $request->query('choice_option_key', ''),
         ])->get();
+        $rows = $reportService->formatRecords($records, $fieldReport);
+        $rawColumnFilters = $request->query('column_filters', []);
+        $columnFilters = [];
+
+        if (is_array($rawColumnFilters)) {
+            foreach ($rawColumnFilters as $columnId => $value) {
+                if (is_scalar($value)) {
+                    $columnFilters[(string) $columnId] = (string) $value;
+                }
+            }
+        }
+
+        $rows = $reportService->filterRows($rows, $fieldReport, $columnFilters);
 
         $projectSlug = Str::slug($fieldReport->project->name) ?: 'proyecto';
         $reportSlug = Str::slug($fieldReport->name) ?: 'reporte';
         $filename = $projectSlug.'-'.$reportSlug.'-'.now()->format('Ymd-His').'.csv';
 
-        return response()->streamDownload(function () use ($records, $fieldReport, $reportService): void {
+        return response()->streamDownload(function () use ($rows, $fieldReport): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
             fputcsv($out, $fieldReport->columns->pluck('label')->all(), ';');
 
-            foreach ($records as $record) {
-                $row = $reportService->formatRecord($record, $fieldReport);
+            foreach ($rows as $row) {
                 fputcsv($out, $row['columns'], ';');
             }
 

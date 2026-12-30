@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\FieldReportService;
 use App\Services\ProjectRecordQueryService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -28,6 +29,27 @@ class Index extends Component
     public string $dateFrom = '';
 
     public string $dateTo = '';
+
+    public string $collectorId = '';
+
+    public string $workerDocument = '';
+
+    public string $deviceId = '';
+
+    public string $choiceScreenId = '';
+
+    public string $choiceOptionKey = '';
+
+    public string $dynamicFilterColumnId = '';
+
+    public string $dynamicFilterValue = '';
+
+    /**
+     * @var array<string, string>
+     */
+    public array $columnFilters = [];
+
+    public string $activeView = 'table';
 
     public bool $editing = false;
 
@@ -94,14 +116,14 @@ class Index extends Component
     public function updatedSelectedProjectId(): void
     {
         $this->selectedReportId = '';
-        $this->dateFrom = '';
-        $this->dateTo = '';
+        $this->resetReportFilters();
         $this->cancelEditor(false);
         $this->resetPage();
     }
 
     public function updatedSelectedReportId(): void
     {
+        $this->resetReportFilters();
         $this->cancelEditor(false);
         $this->resetPage();
     }
@@ -116,6 +138,37 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedCollectorId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedWorkerDocument(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDeviceId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedChoiceScreenId(): void
+    {
+        $this->choiceOptionKey = '';
+        $this->resetPage();
+    }
+
+    public function updatedChoiceOptionKey(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDynamicFilterColumnId(): void
+    {
+        $this->dynamicFilterValue = '';
+    }
+
     public function selectReport(int $reportId): void
     {
         $report = $this->findSelectedProjectReport($reportId);
@@ -126,7 +179,55 @@ class Index extends Component
 
         $this->authorize('view', $report);
         $this->selectedReportId = (string) $report->id;
+        $this->resetReportFilters();
         $this->cancelEditor(false);
+        $this->resetPage();
+    }
+
+    public function selectReportView(string $view): void
+    {
+        if (in_array($view, ['table', 'map'], true)) {
+            $this->activeView = $view;
+        }
+    }
+
+    public function addColumnFilter(
+        FieldReportService $reportService,
+        ProjectRecordQueryService $recordService,
+    ): void
+    {
+        $report = $this->selectedReport();
+        $project = $this->selectedProject();
+        $column = $report?->columns->first(
+            fn ($item): bool => (string) $item->id === $this->dynamicFilterColumnId,
+        );
+
+        if ($report === null || $project === null || $column === null || $this->dynamicFilterValue === '') {
+            return;
+        }
+
+        $rows = $reportService->formatRecords(
+            $recordService->buildQuery($project, $this->recordFilters())->get(),
+            $report,
+        );
+        $availableFilters = $reportService->columnFilterOptions($rows, $report);
+        $availableValues = $availableFilters[$this->dynamicFilterColumnId]['options'] ?? [];
+
+        if (! array_key_exists($this->dynamicFilterValue, $availableValues)) {
+            $this->showFeedback('error', 'El valor seleccionado ya no está disponible con los filtros actuales.');
+
+            return;
+        }
+
+        $this->columnFilters[$this->dynamicFilterColumnId] = $this->dynamicFilterValue;
+        $this->dynamicFilterColumnId = '';
+        $this->dynamicFilterValue = '';
+        $this->resetPage();
+    }
+
+    public function removeColumnFilter(string $columnId): void
+    {
+        unset($this->columnFilters[$columnId]);
         $this->resetPage();
     }
 
@@ -148,6 +249,7 @@ class Index extends Component
         $this->columns = [];
         $this->editing = true;
         $this->selectedReportId = '';
+        $this->resetReportFilters();
     }
 
     public function startEditReport(): void
@@ -392,6 +494,7 @@ class Index extends Component
         $this->editing = false;
         $this->editingReportId = null;
         $this->selectedReportId = (string) $report->id;
+        $this->resetReportFilters();
         $this->resetPage();
         $this->showFeedback(
             'success',
@@ -430,14 +533,14 @@ class Index extends Component
         $this->authorize('delete', $report);
         $report->delete();
         $this->selectedReportId = '';
+        $this->resetReportFilters();
         $this->cancelEditor(false);
         $this->showFeedback('success', 'Reporte eliminado correctamente.');
     }
 
-    public function clearDateFilters(): void
+    public function clearFilters(): void
     {
-        $this->dateFrom = '';
-        $this->dateTo = '';
+        $this->resetReportFilters(false);
         $this->resetPage();
     }
 
@@ -468,6 +571,17 @@ class Index extends Component
         $canUpdate = false;
         $canDelete = false;
         $canExport = false;
+        $collectors = [];
+        $workers = [];
+        $devices = [];
+        $choiceScreenOptions = [];
+        $selectedScreenChoices = [];
+        $dynamicFilterColumns = [];
+        $dynamicFilterValues = [];
+        $mapPoints = [];
+        $exportQuery = [];
+        $hasFilters = false;
+        $locatedRecordsCount = 0;
 
         if ($project !== null) {
             $reports = $project->fieldReports()
@@ -489,12 +603,100 @@ class Index extends Component
                 $canUpdate = $user->can('update', $selectedReport);
                 $canDelete = $user->can('delete', $selectedReport);
                 $canExport = $user->can('exportRecords', $project);
-                $records = $recordService->buildQuery($project, [
-                    'date_from' => $this->dateFrom,
-                    'date_to' => $this->dateTo,
-                ])->paginate(25);
-                $reportRows = collect($records->items())
-                    ->map(fn (Record $record): array => $reportService->formatRecord($record, $selectedReport));
+                $filters = $this->recordFilters();
+
+                $allRows = $reportService->formatRecords(
+                    $recordService->buildQuery($project, $filters)->get(),
+                    $selectedReport,
+                );
+                $dynamicFilterColumns = $reportService->columnFilterOptions($allRows, $selectedReport);
+                $dynamicFilterColumnOptions = collect($dynamicFilterColumns)
+                    ->mapWithKeys(fn (array $filter, $columnId): array => [
+                        (string) $columnId => $filter['label'],
+                    ])
+                    ->all();
+                $dynamicFilterValues = $this->dynamicFilterColumnId !== ''
+                    ? ($dynamicFilterColumns[$this->dynamicFilterColumnId]['options'] ?? [])
+                    : [];
+                $filteredRows = $reportService->filterRows(
+                    $allRows,
+                    $selectedReport,
+                    $this->columnFilters,
+                );
+
+                $perPage = 25;
+                $lastPage = max(1, (int) ceil($filteredRows->count() / $perPage));
+                $currentPage = min(max(1, $this->getPage()), $lastPage);
+
+                if ($currentPage !== $this->getPage()) {
+                    $this->setPage($currentPage);
+                }
+
+                $reportRows = $filteredRows->forPage($currentPage, $perPage)->values();
+                $records = new LengthAwarePaginator(
+                    $reportRows,
+                    $filteredRows->count(),
+                    $perPage,
+                    $currentPage,
+                    ['path' => request()->url()],
+                );
+                $records->withQueryString();
+
+                $mapPoints = $filteredRows
+                    ->pluck('map_point')
+                    ->filter()
+                    ->values();
+                $locatedRecordsCount = $mapPoints->count();
+                $mapPoints = $mapPoints->all();
+                $this->dispatch('project-records-map-updated', points: $mapPoints);
+
+                $collectorIds = Record::query()
+                    ->where('project_id', $project->id)
+                    ->distinct()
+                    ->pluck('user_id');
+                $collectors = User::withTrashed()
+                    ->whereIn('id', $collectorIds)
+                    ->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->mapWithKeys(fn (User $collector): array => [$collector->id => $collector->name])
+                    ->all();
+
+                $workerRows = Record::query()
+                    ->where('project_id', $project->id)
+                    ->whereNotNull('worker_document')
+                    ->selectRaw('worker_document, MAX(worker_name) as worker_name')
+                    ->groupBy('worker_document')
+                    ->orderBy('worker_name')
+                    ->get();
+                $workers = $workerRows->mapWithKeys(fn (Record $record): array => [
+                    $record->worker_document => trim($record->worker_name.' — '.$record->worker_document),
+                ])->all();
+
+                $devices = $project->devices()
+                    ->orderBy('devices.name')
+                    ->get()
+                    ->mapWithKeys(fn ($device): array => [$device->pivot->id => $device->name])
+                    ->all();
+
+                $choiceScreens = $recordService->getChoiceScreensForProject($project);
+                $choiceScreenOptions = collect($choiceScreens)
+                    ->mapWithKeys(fn (array $screen): array => [$screen['id'] => $screen['title']])
+                    ->all();
+                $selectedScreenChoices = $this->choiceScreenId !== ''
+                    ? ($choiceScreens[$this->choiceScreenId]['options'] ?? [])
+                    : [];
+
+                $exportQuery = array_filter($filters, fn ($value): bool => $value !== '');
+
+                if ($this->choiceOptionKey === '') {
+                    unset($exportQuery['choice_screen_id']);
+                }
+
+                if ($this->columnFilters !== []) {
+                    $exportQuery['column_filters'] = $this->columnFilters;
+                }
+
+                $hasFilters = $exportQuery !== [];
             }
         }
 
@@ -512,7 +714,18 @@ class Index extends Component
             'canUpdate' => $canUpdate,
             'canDelete' => $canDelete,
             'canExport' => $canExport,
-            'hasDateFilters' => $this->dateFrom !== '' || $this->dateTo !== '',
+            'collectors' => $collectors,
+            'workers' => $workers,
+            'devices' => $devices,
+            'choiceScreenOptions' => $choiceScreenOptions,
+            'selectedScreenChoices' => $selectedScreenChoices,
+            'dynamicFilterColumns' => $dynamicFilterColumns,
+            'dynamicFilterColumnOptions' => $dynamicFilterColumnOptions ?? [],
+            'dynamicFilterValues' => $dynamicFilterValues,
+            'mapPoints' => $mapPoints,
+            'locatedRecordsCount' => $locatedRecordsCount,
+            'exportQuery' => $exportQuery,
+            'hasFilters' => $hasFilters,
         ]);
     }
 
@@ -551,6 +764,39 @@ class Index extends Component
         return $project->fieldReports()
             ->with(['columns', 'project'])
             ->find($reportId);
+    }
+
+    private function resetReportFilters(bool $resetView = true): void
+    {
+        $this->dateFrom = '';
+        $this->dateTo = '';
+        $this->collectorId = '';
+        $this->workerDocument = '';
+        $this->deviceId = '';
+        $this->choiceScreenId = '';
+        $this->choiceOptionKey = '';
+        $this->dynamicFilterColumnId = '';
+        $this->dynamicFilterValue = '';
+        $this->columnFilters = [];
+        if ($resetView) {
+            $this->activeView = 'table';
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function recordFilters(): array
+    {
+        return [
+            'date_from' => $this->dateFrom,
+            'date_to' => $this->dateTo,
+            'collector_id' => $this->collectorId,
+            'worker_document' => $this->workerDocument,
+            'device_id' => $this->deviceId,
+            'choice_screen_id' => $this->choiceScreenId,
+            'choice_option_key' => $this->choiceOptionKey,
+        ];
     }
 
     /**

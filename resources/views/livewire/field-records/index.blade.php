@@ -297,11 +297,9 @@
                         @endif
                         @if ($canExport)
                             <x-button
-                                href="{{ route('field-reports.export', array_filter([
+                                href="{{ route('field-reports.export', array_merge([
                                     'fieldReport' => $selectedReport->id,
-                                    'date_from' => $dateFrom,
-                                    'date_to' => $dateTo,
-                                ], fn ($value) => $value !== '')) }}"
+                                ], $exportQuery)) }}"
                                 variant="secondary"
                             >
                                 Exportar CSV
@@ -321,69 +319,256 @@
             </x-card>
 
             <x-card padding="p-4 sm:p-5">
-                <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
-                    <div class="grid flex-1 gap-4 sm:grid-cols-2">
-                        <x-input
-                            type="date"
-                            name="dateFrom"
-                            label="Fecha desde"
-                            wire:model.live="dateFrom"
-                        />
-                        <x-input
-                            type="date"
-                            name="dateTo"
-                            label="Fecha hasta"
-                            wire:model.live="dateTo"
-                        />
+                <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm font-semibold text-text">Filtros del reporte</h4>
+                        <p class="mt-1 text-xs text-text/55">
+                            Los filtros seleccionados se mantienen al cambiar entre la tabla y el mapa.
+                        </p>
                     </div>
 
-                    @if ($hasDateFilters)
-                        <x-button variant="secondary" wire:click="clearDateFilters">
-                            Limpiar fechas
-                        </x-button>
+                    @if ($hasFilters)
+                        <button
+                            type="button"
+                            wire:click="clearFilters"
+                            class="rounded-full px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                        >
+                            Limpiar filtros
+                        </button>
                     @endif
                 </div>
+
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                    <x-input
+                        type="date"
+                        name="dateFrom"
+                        label="Fecha desde"
+                        wire:model.live="dateFrom"
+                    />
+                    <x-input
+                        type="date"
+                        name="dateTo"
+                        label="Fecha hasta"
+                        wire:model.live="dateTo"
+                    />
+                    <x-select
+                        name="collectorId"
+                        label="Usuario histórico"
+                        placeholder="Todos"
+                        :options="$collectors"
+                        :selected="$collectorId"
+                        wire:model.live="collectorId"
+                    />
+                    <x-select
+                        name="workerDocument"
+                        label="Trabajador"
+                        placeholder="Todos"
+                        :options="$workers"
+                        :selected="$workerDocument"
+                        wire:model.live="workerDocument"
+                    />
+                    <x-select
+                        name="deviceId"
+                        label="Dispositivo"
+                        placeholder="Todos"
+                        :options="$devices"
+                        :selected="$deviceId"
+                        wire:model.live="deviceId"
+                    />
+                    <x-select
+                        name="choiceScreenId"
+                        label="Pregunta de selección"
+                        placeholder="Sin filtro"
+                        :options="$choiceScreenOptions"
+                        :selected="$choiceScreenId"
+                        wire:model.live="choiceScreenId"
+                    />
+                    <x-select
+                        name="choiceOptionKey"
+                        label="Opción"
+                        placeholder="Todas"
+                        :options="$selectedScreenChoices"
+                        :selected="$choiceOptionKey"
+                        wire:model.live="choiceOptionKey"
+                        :disabled="$choiceScreenId === ''"
+                    />
+                </div>
+
+                @if ($dynamicFilterColumns !== [])
+                    <details
+                        class="mt-5 rounded-2xl border border-border bg-background/35"
+                        @if ($columnFilters !== []) open @endif
+                    >
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                            <span>Filtros por columnas de la tabla</span>
+                            <span class="flex items-center gap-2">
+                                @if ($columnFilters !== [])
+                                    <x-badge variant="accent">{{ count($columnFilters) }}</x-badge>
+                                @endif
+                                <svg class="h-4 w-4 text-text/45" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0l-4.25-4.25a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                                </svg>
+                            </span>
+                        </summary>
+
+                        <div class="space-y-4 border-t border-border px-4 py-4">
+                            <p class="text-xs leading-relaxed text-text/55">
+                                Las opciones se generan con los valores reales disponibles en este reporte, por ejemplo “Siembra”, lote o cualquier otra columna configurada.
+                            </p>
+
+                            @if ($columnFilters !== [])
+                                <div class="flex flex-wrap gap-2">
+                                    @foreach ($columnFilters as $columnId => $filterValue)
+                                        <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-primary/20 bg-primary/10 py-1.5 pl-3 pr-1.5 text-xs font-semibold text-primary">
+                                            <span class="truncate">
+                                                {{ $dynamicFilterColumns[$columnId]['label'] ?? $selectedReport->columns->firstWhere('id', (int) $columnId)?->label ?? "Columna {$columnId}" }}:
+                                                {{ $filterValue }}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                wire:click="removeColumnFilter('{{ $columnId }}')"
+                                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                                aria-label="Quitar filtro {{ $filterValue }}"
+                                            >
+                                                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                    <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                                                </svg>
+                                            </button>
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                                <x-select
+                                    name="dynamicFilterColumnId"
+                                    label="Columna"
+                                    placeholder="Selecciona una columna"
+                                    :options="$dynamicFilterColumnOptions"
+                                    :selected="$dynamicFilterColumnId"
+                                    wire:model.live="dynamicFilterColumnId"
+                                />
+                                <x-select
+                                    name="dynamicFilterValue"
+                                    label="Valor"
+                                    placeholder="Selecciona un valor"
+                                    :options="$dynamicFilterValues"
+                                    :selected="$dynamicFilterValue"
+                                    wire:model.live="dynamicFilterValue"
+                                    :disabled="$dynamicFilterColumnId === ''"
+                                />
+                                <x-button
+                                    type="button"
+                                    wire:click="addColumnFilter"
+                                    :disabled="$dynamicFilterColumnId === '' || $dynamicFilterValue === ''"
+                                >
+                                    Agregar filtro
+                                </x-button>
+                            </div>
+                        </div>
+                    </details>
+                @endif
             </x-card>
 
-            @if ($reportRows->isEmpty())
-                <x-card padding="px-6 py-14 text-center sm:px-8">
-                    <h4 class="text-base font-semibold text-text">No hay registros para mostrar</h4>
-                    <p class="mt-2 text-sm text-text/60">
-                        No se encontraron registros del proyecto con los filtros seleccionados.
-                    </p>
-                </x-card>
-            @else
-                <x-card padding="p-0">
-                    <div class="overflow-x-auto rounded-3xl">
-                        <table class="min-w-max w-full border-collapse text-left text-sm">
-                            <thead class="bg-background/80">
-                                <tr class="border-b border-border">
-                                    @foreach ($selectedReport->columns as $column)
-                                        <th wire:key="report-heading-{{ $column->id }}" class="min-w-44 px-4 py-3 font-semibold text-text">
-                                            {{ $column->label }}
-                                        </th>
-                                    @endforeach
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-border">
-                                @foreach ($reportRows as $row)
-                                    <tr wire:key="field-record-row-{{ $row['id'] }}" class="bg-surface transition hover:bg-background/40">
-                                        @foreach ($row['columns'] as $columnIndex => $columnValue)
-                                            <td wire:key="report-cell-{{ $row['id'] }}-{{ $columnIndex }}" class="max-w-80 whitespace-normal px-4 py-3 text-text/75">
-                                                {{ $columnValue !== '' ? $columnValue : '—' }}
-                                            </td>
-                                        @endforeach
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+            <x-card padding="p-0">
+                <div class="border-b border-border px-4 sm:px-6">
+                    <div class="flex gap-1 overflow-x-auto" role="tablist" aria-label="Vistas del reporte">
+                        <button
+                            type="button"
+                            role="tab"
+                            wire:click="selectReportView('table')"
+                            aria-selected="{{ $activeView === 'table' ? 'true' : 'false' }}"
+                            class="flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $activeView === 'table' ? 'border-primary text-primary' : 'border-transparent text-text/55 hover:text-text' }}"
+                        >
+                            Tabla
+                            <span class="rounded-full bg-background px-2 py-0.5 text-[11px]">{{ $records?->total() ?? 0 }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            wire:click="selectReportView('map')"
+                            aria-selected="{{ $activeView === 'map' ? 'true' : 'false' }}"
+                            class="flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 {{ $activeView === 'map' ? 'border-primary text-primary' : 'border-transparent text-text/55 hover:text-text' }}"
+                        >
+                            Mapa
+                            <span class="rounded-full bg-background px-2 py-0.5 text-[11px]">{{ $locatedRecordsCount }}</span>
+                        </button>
                     </div>
-                </x-card>
-
-                <div>
-                    {{ $records->links() }}
                 </div>
-            @endif
+
+                @if ($activeView === 'table')
+                    <div role="tabpanel">
+                        @if ($reportRows->isEmpty())
+                            <div class="px-6 py-14 text-center">
+                                <h4 class="text-base font-semibold text-text">No hay registros para mostrar</h4>
+                                <p class="mt-2 text-sm text-text/60">
+                                    No se encontraron registros del proyecto con los filtros seleccionados.
+                                </p>
+                            </div>
+                        @else
+                            <div class="overflow-x-auto">
+                                <table class="min-w-max w-full border-collapse text-left text-sm">
+                                    <thead class="bg-background/80">
+                                        <tr class="border-b border-border">
+                                            @foreach ($selectedReport->columns as $column)
+                                                <th wire:key="report-heading-{{ $column->id }}" class="min-w-44 px-4 py-3 font-semibold text-text">
+                                                    {{ $column->label }}
+                                                </th>
+                                            @endforeach
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-border">
+                                        @foreach ($reportRows as $row)
+                                            <tr wire:key="field-record-row-{{ $row['id'] }}" class="bg-surface transition hover:bg-background/40">
+                                                @foreach ($row['columns'] as $columnIndex => $columnValue)
+                                                    <td wire:key="report-cell-{{ $row['id'] }}-{{ $columnIndex }}" class="max-w-80 whitespace-normal px-4 py-3 text-text/75">
+                                                        {{ $columnValue !== '' ? $columnValue : '—' }}
+                                                    </td>
+                                                @endforeach
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="border-t border-border px-4 py-3 sm:px-5">
+                                {{ $records->links() }}
+                            </div>
+                        @endif
+                    </div>
+                @else
+                    <div role="tabpanel" class="space-y-3 p-3 sm:p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                            <div>
+                                <h4 class="text-sm font-semibold text-text">Mapa de registros del proyecto</h4>
+                                <p class="mt-0.5 text-xs text-text/55">
+                                    {{ $locatedRecordsCount }} {{ $locatedRecordsCount === 1 ? 'registro' : 'registros' }} con coordenadas válidas.
+                                </p>
+                            </div>
+                            <x-badge variant="accent">{{ $records?->total() ?? 0 }} filtrados</x-badge>
+                        </div>
+
+                        <div
+                            wire:ignore
+                            x-data="projectRecordsMap(@js($mapPoints), false)"
+                            x-on:project-records-map-updated.window="updatePoints($event.detail.points || [])"
+                            class="relative overflow-hidden rounded-2xl border border-border"
+                        >
+                            <div x-ref="mapContainer" class="z-0 h-[420px] w-full bg-background/60 sm:h-[520px]"></div>
+
+                            <div
+                                x-show="pointCount === 0"
+                                x-cloak
+                                class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/75 p-4 text-center backdrop-blur-[1px]"
+                            >
+                                <p class="max-w-md rounded-2xl border border-border bg-surface px-4 py-3 text-sm font-medium text-text/65 shadow-soft-sm">
+                                    No hay registros con ubicación GPS válida para los filtros seleccionados.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </x-card>
         </section>
     @endif
 

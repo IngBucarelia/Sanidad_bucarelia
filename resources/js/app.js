@@ -691,12 +691,13 @@ const registerProjectRecordsMap = (Alpine) => {
 
     window.__projectRecordsMapRegistered = true;
 
-    Alpine.data('projectRecordsMap', (initialPoints = []) => ({
+    Alpine.data('projectRecordsMap', (initialPoints = [], showDetails = true) => ({
         map: null,
         directMarkers: [],
         markersById: new Map(),
         points: Array.isArray(initialPoints) ? initialPoints : [],
         pointCount: Array.isArray(initialPoints) ? initialPoints.length : 0,
+        showDetails: Boolean(showDetails),
 
         init() {
             this.$nextTick(() => {
@@ -764,26 +765,40 @@ const registerProjectRecordsMap = (Alpine) => {
                     zIndexOffset: 500,
                 });
 
-                const safeCollector = String(point.collector || '').replace(/[&<>"']/g, (c) => ({
+                const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
                     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
                 })[c]);
+                const safeCollector = escapeHtml(point.collector || '');
                 const accLabel = point.accuracy !== null && point.accuracy !== undefined
                     ? `±${point.accuracy} m`
                     : 'Sin precisión';
+                const details = Array.isArray(point.details)
+                    ? point.details.slice(0, 6).map((detail) => `
+                        <span style="display:block;color:#4b5563;font-size:11px;line-height:1.35;margin-top:3px">
+                            <strong style="color:#10261A">${escapeHtml(detail.label)}</strong>: ${escapeHtml(detail.value)}
+                        </span>
+                    `).join('')
+                    : '';
+                const detailButton = this.showDetails
+                    ? `
+                        <button
+                            type="button"
+                            onclick="window.dispatchEvent(new CustomEvent('open-record-detail-from-map', { detail: { id: ${Number(point.id)} } }))"
+                            style="margin-top:7px;background:#1F5C33;color:#fff;border:0;border-radius:9999px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer"
+                        >
+                            Ver detalle
+                        </button>
+                    `
+                    : '';
 
                 marker.bindPopup(`
-                    <div style="font-family:system-ui,sans-serif;min-width:165px">
+                    <div style="font-family:system-ui,sans-serif;min-width:190px;max-width:280px">
                         <strong style="color:#10261A;font-size:13px">${safeCollector}</strong><br/>
                         <span style="color:#4b5563;font-size:12px">${point.date || ''} · v${point.version ?? ''}</span><br/>
                         <span style="color:#4b5563;font-size:12px">GPS: ${accLabel} · Fotos: ${point.photos ?? 0}</span><br/>
                         <span style="color:#4b5563;font-family:ui-monospace,monospace;font-size:11px">${latitude.toFixed(6)}, ${longitude.toFixed(6)}</span><br/>
-                        <button
-                            type="button"
-                            onclick="window.dispatchEvent(new CustomEvent('open-record-detail-from-map', { detail: { id: ${Number(point.id)} } }))"
-                            style="margin-top:6px;background:#1F5C33;color:#fff;border:0;border-radius:9999px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer"
-                        >
-                            Ver detalle
-                        </button>
+                        ${details}
+                        ${detailButton}
                     </div>
                 `);
 

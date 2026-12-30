@@ -109,3 +109,31 @@ Si el despliegue de código y la migración ya se hicieron, ejecuta únicamente:
 ```
 
 Puedes usar `-DryRun` antes del despliegue para comprobar el comando SSH. Ejecutar nuevamente el seeder no reemplaza los permisos personalizados de un rol `Coordinador` existente.
+
+## Limpieza de datos de prueba antes de producción
+
+Cuando las pruebas hayan terminado, el siguiente comando elimina proyectos, registros, reportes, catálogos, trabajadores, dispositivos, activaciones, tokens, sesiones, caché, trabajos pendientes y archivos cargados. Conserva las cuentas de usuarios, los roles, los permisos y sus asignaciones:
+
+```bash
+php artisan production:clear-test-data
+```
+
+El comando solicita confirmación. Para una ejecución no interactiva, usa la opción `--force` únicamente después de haber creado una copia de seguridad:
+
+```bash
+php artisan production:clear-test-data --force
+```
+
+Desde Windows puedes ejecutar la limpieza a través del despliegue habitual. Si el código del comando ya está desplegado, usa:
+
+```powershell
+.\deploy.ps1 -SkipBuild -ClearTestData
+```
+
+El script pedirá que escribas `LIMPIAR` antes de borrar. Para revisar el comando remoto sin ejecutar cambios:
+
+```powershell
+.\deploy.ps1 -SkipBuild -ClearTestData -DryRun
+```
+
+Si existe alguna tabla no reconocida, el comando se detiene sin borrar datos para obligar a revisar el alcance de la limpieza.

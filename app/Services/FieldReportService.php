@@ -6,6 +6,7 @@ use App\Models\FieldReport;
 use App\Models\FormScreen;
 use App\Models\Project;
 use App\Models\Record;
+use Illuminate\Support\Collection;
 
 class FieldReportService
 {
@@ -170,6 +171,136 @@ class FieldReportService
         return [
             'id' => (int) $record->id,
             'columns' => $columnValues,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Record>  $records
+     * @return Collection<int, array{id: int, columns: list<string>, map_point: array<string, mixed>|null}>
+     */
+    public function formatRecords(Collection $records, FieldReport $report): Collection
+    {
+        return $records
+            ->map(function (Record $record) use ($report): array {
+                $row = $this->formatRecord($record, $report);
+                $row['map_point'] = $this->formatMapPoint($record, $report, $row['columns']);
+
+                return $row;
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, array{id: int, columns: list<string>, map_point: array<string, mixed>|null}>  $rows
+     * @return Collection<int, array{id: int, columns: list<string>, map_point: array<string, mixed>|null}>
+     */
+    public function filterRows(Collection $rows, FieldReport $report, array $filters): Collection
+    {
+        $columnIndexes = $report->columns
+            ->mapWithKeys(fn ($column, int $index): array => [(string) $column->id => $index])
+            ->all();
+        $activeFilters = array_filter(
+            $filters,
+            fn ($value, $columnId): bool => is_string($value)
+                && $value !== ''
+                && array_key_exists((string) $columnId, $columnIndexes),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        if ($activeFilters === []) {
+            return $rows;
+        }
+
+        return $rows
+            ->filter(function (array $row) use ($activeFilters, $columnIndexes): bool {
+                foreach ($activeFilters as $columnId => $expectedValue) {
+                    $index = $columnIndexes[(string) $columnId];
+
+                    if (($row['columns'][$index] ?? '') !== $expectedValue) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, array{id: int, columns: list<string>, map_point: array<string, mixed>|null}>  $rows
+     * @return array<string, array{label: string, options: array<string, string>}>
+     */
+    public function columnFilterOptions(Collection $rows, FieldReport $report): array
+    {
+        $filters = [];
+
+        foreach ($report->columns as $index => $column) {
+            $values = $rows
+                ->pluck("columns.{$index}")
+                ->filter(fn ($value): bool => is_string($value) && $value !== '' && $value !== '—')
+                ->unique()
+                ->sort(fn ($a, $b): int => strnatcasecmp((string) $a, (string) $b))
+                ->mapWithKeys(fn ($value): array => [(string) $value => (string) $value])
+                ->all();
+
+            if ($values !== []) {
+                $filters[(string) $column->id] = [
+                    'label' => $column->label,
+                    'options' => $values,
+                ];
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * @param  list<string>  $columnValues
+     * @return array<string, mixed>|null
+     */
+    private function formatMapPoint(Record $record, FieldReport $report, array $columnValues): ?array
+    {
+        $latitude = $record->gps_latitude;
+        $longitude = $record->gps_longitude;
+
+        if (
+            $latitude === null
+            || $longitude === null
+            || $latitude < -90
+            || $latitude > 90
+            || $longitude < -180
+            || $longitude > 180
+        ) {
+            return null;
+        }
+
+        $details = [];
+
+        foreach ($report->columns as $index => $column) {
+            $value = (string) ($columnValues[$index] ?? '');
+
+            if ($value !== '' && $value !== '—') {
+                $details[] = [
+                    'label' => $column->label,
+                    'value' => $value,
+                ];
+            }
+        }
+
+        return [
+            'id' => (int) $record->id,
+            'uuid' => substr($record->uuid, 0, 8),
+            'lat' => (float) $latitude,
+            'lng' => (float) $longitude,
+            'accuracy' => $record->gps_accuracy,
+            'flag' => $record->gps_flag,
+            'collector' => $record->worker_name ?: ($record->user?->name ?? 'Usuario no disponible'),
+            'worker_document' => $record->worker_document,
+            'device' => $record->device?->name,
+            'date' => $record->captured_at?->format('d/m/Y H:i') ?? '—',
+            'version' => $record->version_number,
+            'photos' => (int) ($record->photos_count ?? 0),
+            'details' => array_slice($details, 0, 6),
         ];
     }
 
