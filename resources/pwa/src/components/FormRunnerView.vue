@@ -1016,7 +1016,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-2xl flex-col gap-3 pb-28">
+    <div class="mx-auto flex w-full max-w-2xl flex-col gap-3 pb-4">
         <!-- Top bar -->
         <div class="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -1561,10 +1561,10 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <!-- Sticky one-handed bottom action bar -->
+        <!-- Form navigation -->
         <div
             v-if="!savedPending"
-            class="fixed inset-x-0 bottom-0 z-20 border-t-2 border-border bg-surface/95 px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-16px_rgb(18_41_27_/_0.3)] backdrop-blur"
+            class="pb-[max(0.25rem,env(safe-area-inset-bottom))]"
         >
             <div class="mx-auto flex max-w-2xl items-center gap-3">
                 <button
