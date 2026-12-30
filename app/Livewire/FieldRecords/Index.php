@@ -30,6 +30,8 @@ class Index extends Component
 
     public string $dateTo = '';
 
+    public string $perPage = '25';
+
     public string $collectorId = '';
 
     public string $workerDocument = '';
@@ -88,6 +90,7 @@ class Index extends Component
 
     public function mount(): void
     {
+        $this->resetReportFilters();
         $user = auth()->user();
         $projectId = (int) request()->query('project', 0);
 
@@ -135,6 +138,14 @@ class Index extends Component
 
     public function updatedDateTo(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $this->perPage = in_array((int) $this->perPage, $this->pageSizeOptions(), true)
+            ? (string) ((int) $this->perPage)
+            : '25';
         $this->resetPage();
     }
 
@@ -188,6 +199,10 @@ class Index extends Component
     {
         if (in_array($view, ['table', 'map'], true)) {
             $this->activeView = $view;
+
+            if ($view === 'map') {
+                $this->dispatch('field-report-map-shown');
+            }
         }
     }
 
@@ -624,7 +639,9 @@ class Index extends Component
                     $this->columnFilters,
                 );
 
-                $perPage = 25;
+                $perPage = in_array((int) $this->perPage, $this->pageSizeOptions(), true)
+                    ? (int) $this->perPage
+                    : 25;
                 $lastPage = max(1, (int) ceil($filteredRows->count() / $perPage));
                 $currentPage = min(max(1, $this->getPage()), $lastPage);
 
@@ -696,7 +713,14 @@ class Index extends Component
                     $exportQuery['column_filters'] = $this->columnFilters;
                 }
 
-                $hasFilters = $exportQuery !== [];
+                $today = now()->toDateString();
+                $hasFilters = $this->dateFrom !== $today
+                    || $this->dateTo !== $today
+                    || $this->collectorId !== ''
+                    || $this->workerDocument !== ''
+                    || $this->deviceId !== ''
+                    || ($this->choiceScreenId !== '' && $this->choiceOptionKey !== '')
+                    || $this->columnFilters !== [];
             }
         }
 
@@ -726,6 +750,7 @@ class Index extends Component
             'locatedRecordsCount' => $locatedRecordsCount,
             'exportQuery' => $exportQuery,
             'hasFilters' => $hasFilters,
+            'pageSizeOptions' => $this->pageSizeOptions(),
         ]);
     }
 
@@ -768,8 +793,9 @@ class Index extends Component
 
     private function resetReportFilters(bool $resetView = true): void
     {
-        $this->dateFrom = '';
-        $this->dateTo = '';
+        $today = now()->toDateString();
+        $this->dateFrom = $today;
+        $this->dateTo = $today;
         $this->collectorId = '';
         $this->workerDocument = '';
         $this->deviceId = '';
@@ -797,6 +823,14 @@ class Index extends Component
             'choice_screen_id' => $this->choiceScreenId,
             'choice_option_key' => $this->choiceOptionKey,
         ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function pageSizeOptions(): array
+    {
+        return [10, 25, 50, 100, 200];
     }
 
     /**

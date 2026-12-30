@@ -333,7 +333,7 @@
                             wire:click="clearFilters"
                             class="rounded-full px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                         >
-                            Limpiar filtros
+                            Restablecer filtros
                         </button>
                     @endif
                 </div>
@@ -471,7 +471,7 @@
             </x-card>
 
             <x-card padding="p-0">
-                <div class="border-b border-border px-4 sm:px-6">
+                <div class="flex flex-col gap-3 border-b border-border px-4 py-1 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                     <div class="flex gap-1 overflow-x-auto" role="tablist" aria-label="Vistas del reporte">
                         <button
                             type="button"
@@ -494,50 +494,73 @@
                             <span class="rounded-full bg-background px-2 py-0.5 text-[11px]">{{ $locatedRecordsCount }}</span>
                         </button>
                     </div>
+
+                    <div class="flex items-center gap-2 py-2">
+                        <label for="report-per-page" class="whitespace-nowrap text-xs font-medium text-text/60">
+                            Registros por página
+                        </label>
+                        <select
+                            id="report-per-page"
+                            wire:model.live="perPage"
+                            class="rounded-xl border border-border bg-surface py-1.5 pl-3 pr-8 text-xs font-semibold text-text shadow-soft-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        >
+                            @foreach ($pageSizeOptions as $pageSize)
+                                <option value="{{ $pageSize }}">{{ $pageSize }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
 
-                @if ($activeView === 'table')
-                    <div role="tabpanel">
-                        @if ($reportRows->isEmpty())
-                            <div class="px-6 py-14 text-center">
-                                <h4 class="text-base font-semibold text-text">No hay registros para mostrar</h4>
-                                <p class="mt-2 text-sm text-text/60">
-                                    No se encontraron registros del proyecto con los filtros seleccionados.
-                                </p>
-                            </div>
-                        @else
-                            <div class="overflow-x-auto">
-                                <table class="min-w-max w-full border-collapse text-left text-sm">
-                                    <thead class="bg-background/80">
-                                        <tr class="border-b border-border">
-                                            @foreach ($selectedReport->columns as $column)
-                                                <th wire:key="report-heading-{{ $column->id }}" class="min-w-44 px-4 py-3 font-semibold text-text">
-                                                    {{ $column->label }}
-                                                </th>
+                <div
+                    wire:key="field-report-table-panel"
+                    role="tabpanel"
+                    @class(['hidden' => $activeView !== 'table'])
+                >
+                    @if ($reportRows->isEmpty())
+                        <div class="px-6 py-14 text-center">
+                            <h4 class="text-base font-semibold text-text">No hay registros para mostrar</h4>
+                            <p class="mt-2 text-sm text-text/60">
+                                No se encontraron registros del proyecto con los filtros seleccionados.
+                            </p>
+                        </div>
+                    @else
+                        <div class="overflow-x-auto">
+                            <table class="min-w-max w-full border-collapse text-left text-sm">
+                                <thead class="bg-background/80">
+                                    <tr class="border-b border-border">
+                                        @foreach ($selectedReport->columns as $column)
+                                            <th wire:key="report-heading-{{ $column->id }}" class="min-w-44 px-4 py-3 font-semibold text-text">
+                                                {{ $column->label }}
+                                            </th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-border">
+                                    @foreach ($reportRows as $row)
+                                        <tr wire:key="field-record-row-{{ $row['id'] }}" class="bg-surface transition hover:bg-background/40">
+                                            @foreach ($row['columns'] as $columnIndex => $columnValue)
+                                                <td wire:key="report-cell-{{ $row['id'] }}-{{ $columnIndex }}" class="max-w-80 whitespace-normal px-4 py-3 text-text/75">
+                                                    {{ $columnValue !== '' ? $columnValue : '—' }}
+                                                </td>
                                             @endforeach
                                         </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-border">
-                                        @foreach ($reportRows as $row)
-                                            <tr wire:key="field-record-row-{{ $row['id'] }}" class="bg-surface transition hover:bg-background/40">
-                                                @foreach ($row['columns'] as $columnIndex => $columnValue)
-                                                    <td wire:key="report-cell-{{ $row['id'] }}-{{ $columnIndex }}" class="max-w-80 whitespace-normal px-4 py-3 text-text/75">
-                                                        {{ $columnValue !== '' ? $columnValue : '—' }}
-                                                    </td>
-                                                @endforeach
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
 
-                            <div class="border-t border-border px-4 py-3 sm:px-5">
-                                {{ $records->links() }}
-                            </div>
-                        @endif
-                    </div>
-                @else
-                    <div role="tabpanel" class="space-y-3 p-3 sm:p-4">
+                        <div class="border-t border-border px-4 py-3 sm:px-5">
+                            {{ $records->links() }}
+                        </div>
+                    @endif
+                </div>
+
+                <div
+                    wire:key="field-report-map-panel"
+                    role="tabpanel"
+                    @class(['hidden' => $activeView !== 'map'])
+                >
+                    <div class="space-y-3 p-3 sm:p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
                             <div>
                                 <h4 class="text-sm font-semibold text-text">Mapa de registros del proyecto</h4>
@@ -552,6 +575,7 @@
                             wire:ignore
                             x-data="projectRecordsMap(@js($mapPoints), false)"
                             x-on:project-records-map-updated.window="updatePoints($event.detail.points || [])"
+                            x-on:field-report-map-shown.window="showMap()"
                             class="relative overflow-hidden rounded-2xl border border-border"
                         >
                             <div x-ref="mapContainer" class="z-0 h-[420px] w-full bg-background/60 sm:h-[520px]"></div>
@@ -567,7 +591,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                </div>
             </x-card>
         </section>
     @endif

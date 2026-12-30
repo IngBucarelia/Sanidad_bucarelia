@@ -700,22 +700,39 @@ const registerProjectRecordsMap = (Alpine) => {
         showDetails: Boolean(showDetails),
 
         init() {
-            this.$nextTick(() => {
-                if (! this.$refs.mapContainer || this.map) {
-                    return;
-                }
+            this.$nextTick(() => this.initializeMap());
+        },
 
-                this.map = L.map(this.$refs.mapContainer, {
-                    scrollWheelZoom: false,
-                }).setView([4.5709, -74.2973], 6);
+        initializeMap() {
+            if (! this.$refs.mapContainer || this.map || this.$refs.mapContainer.offsetParent === null) {
+                return;
+            }
 
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap contributors',
-                }).addTo(this.map);
+            this.map = L.map(this.$refs.mapContainer, {
+                scrollWheelZoom: false,
+            }).setView([4.5709, -74.2973], 6);
 
-                this.updatePoints(this.points);
-            });
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors',
+            }).addTo(this.map);
+
+            this.updatePoints(this.points);
+        },
+
+        showMap() {
+            const revealMap = () => {
+                this.$nextTick(() => {
+                    this.initializeMap();
+                    requestAnimationFrame(() => {
+                        this.map?.invalidateSize();
+                        this.updatePoints(this.points);
+                    });
+                });
+            };
+
+            revealMap();
+            setTimeout(revealMap, 100);
         },
 
         updatePoints(points) {
