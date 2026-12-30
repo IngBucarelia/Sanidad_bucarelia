@@ -3,6 +3,7 @@
 namespace App\Livewire\Projects;
 
 use App\Actions\DuplicateProject;
+use App\Livewire\Projects\Concerns\InteractsWithProjectEditor;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -14,6 +15,8 @@ use Livewire\Component;
 #[Layout('layouts.app', ['title' => 'Proyecto'])]
 class Show extends Component
 {
+    use InteractsWithProjectEditor;
+
     private const TABS = ['summary', 'forms', 'data'];
 
     #[Locked]
@@ -131,6 +134,8 @@ class Show extends Component
             'project' => $project,
             'canManageForm' => $canManageForm,
             'canViewRecords' => $canViewRecords,
+            'iconOptions' => Project::ICON_OPTIONS,
+            'projectStatusOptions' => Project::STATUS_OPTIONS,
             'recordsCount' => $canViewRecords ? $project->records()->count() : 0,
             'versions' => $this->tab === 'forms' ? $project->versions()->with('author')->get() : collect(),
         ]);
